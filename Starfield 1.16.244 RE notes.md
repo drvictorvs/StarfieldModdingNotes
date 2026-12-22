@@ -1,0 +1,292 @@
+# Reverse-engineering notes (Starfield 1.16.244.0)
+
+Executable MD5 `0a73ecdc1d54b14a91818cddeb03aa9e`, image base `0x140000000`,
+Address Library `versionlib-1-16-244-0.bin` (format 5, 1,274,968 IDs).
+
+**Warning:** the commented IDs next to `{ 0 }` entries in the CommonLibSF fork's `IDs.h`
+(for example `GetLock{ 0 }; // 107581`) are from an older numbering. In 1.16.244 they point to
+other functions (`107581` -> `0x141c49850`, not the lock getter). Never reuse them as they stand.
+
+**Units: Starfield's world unit is the meter**, not Skyrim/Fallout 4's ~1.43 cm unit. The defaults show it: `fActivatePickLength` 2.14 (Skyrim's 150 units / 70), `fActivatePickLength:Interface` 2.4, `fZKeyMaxContactDistance` 0.14 (Skyrim's 10 / 70). Distances, speeds and offsets ported from Skyrim mods must be divided by about 70 (DropOverhaul-SF up to 0.3.1 carried held objects 40 m away because of this).
+
+## Method
+
+1. Find a string the code of interest uses (console command output, setting name, Papyrus name).
+2. Find the instructions that reference it (RIP-relative), and the function containing them (`.pdata`).
+3. Disassemble; identify calls and globals; convert each address to its Address Library ID
+   (`ID = offsets.index(address - 0x140000000)`).
+4. Confirm independently: known IDs from the fork must appear where expected
+   (here `PlayerCharacter::Singleton` 922868 and `ConsoleLog::Singleton` 938104 did).
+
+`tools/sfre.py` and `tools/addrlib.py` do steps 1-3 from the raw executable, no Ghidra needed
+(Python 3 with `pefile`, `capstone`, `numpy`).
+
+Address Library format 5 file layout: a 96-byte header (format `5`, game version, `Starfield.exe` name, padding), then one `u32` offset per ID (index = ID).
+
+**Papyrus natives** are registered with `lea r9, <function>; lea r8, <script name>; lea rdx, <function name>` before the native-function constructor (`141f32520`), so a native's implementation is found from its name string. Many `ObjectReference` natives (SetPosition, SetAngle, SetMotionType) only queue a functor to the game-thread task queue (`141fb5540`); the work is in the functor's vtable (RTTI names like `.?AVSetPositionFunctor@?A0xdff6d96f@GameScript@@`).
+
+**Console commands** are built as 0x58-byte entries on the stack of one big init function (`1400b2160` and neighbours): name, short name, ..., help text, ..., execute function at +0x30 from the name. A command is found from its name string; its handler from the `lea rax` stored 0x30 bytes later.
+
+**Settings defaults:** float settings are registered with the default in `xmm2` (`vmovss xmm2, [rip+...]`) right before `lea rdx, <name>`; read the float at the RIP target. Color (`a`) settings get theirs in `r8d`, often built byte by byte on the stack just before.
+
+**SFSE `AddPermanentTask` is not "once per frame on the main thread".** Measured in game (DialogueOverhaul-SF 0.3.0 log): ~540 runs a second (about 9 per frame) on varying threads, in parallel. Code there must be thread-safe and must not assume one call per frame.
+
+**Once per frame, confirmed in game (DropOverhaul-SF 0.3.0-0.3.1):** a jump hook at the start of the `PlayerControls::Manager` input pass (82442, see "How Dialogue Movement Enabler does it") runs once per frame (59 and 118 calls a second at those frame rates), one call at a time, though the game moves its frame work between threads (the thread ID changes from frame to frame). `MoveTo` and `SetMotionType` work from there.
+
+**Syntax-checking a plugin without MSVC:** `zig c++ -target x86_64-windows-gnu -fsyntax-only -fms-extensions` (zig from pip `ziglang`) with the CommonLibSF and spdlog include paths. CommonLibSF's own headers report about 58 errors (static size asserts, MSVC type info: the GNU target's C++ ABI differs); only errors in the plugin's own files matter. `clang++ --target=x86_64-w64-windows-gnu` with the MinGW-w64 headers (apt `g++-mingw-w64-x86-64-posix`) works the same way.
+
+## Locks
+
+| ID | Address | What |
+|---|---|---|
+| 65051 | `140be4890` | `GetLockLevel` console command handler (prints `"GetLockLevel >> %0.f"`) |
+| **64290** | `140ba0610` | `REFR_LOCK* GetLock(TESObjectREFR*)`: own `ExtraLock` (type 0x28, lock at +0x18); if none, the `ExtraTeleport` (0x29) linked reference's lock |
+| **64342** | `140ba6740` | `uint16 GetAreaLevel(TESObjectREFR*, bool)`: encounter-zone level, else worldspace level map; console passes `false` |
+| **45439** | `1405456d0` | `LOCK_LEVEL REFR_LOCK::GetLockLevel(const TESObjectREFR* owner) const` (lock in `rcx`, owner in `rdx`): computes the effective level as below, then tail-calls 45441 |
+| 45441 | `1405457a0` | Level to `LOCK_LEVEL`: first of Easy/Average/Hard/VeryHard/Barred/Chained/Terminal/Inaccessible maxima with `level <= max` gives 0/1/2/3/7/8/6/5; otherwise 4 (Requires Key). Matches CommonLibSF's `LOCK_LEVEL` values |
+| 37878 | `140347170` | Extra-data lookup by type (`ExtraDataList*`, type byte) |
+| 113646 | `141eaa950` | Console print variant (next to the fork's `ConsoleLog::Print` 113647) |
+
+When there is no owner (`rdx` = null), 45439 and the console use the player's level instead
+(`PlayerCharacter::Singleton` 922868 -> `+0x98` -> `+0xE8`, ID 47237).
+
+Layout confirmed: `TESObjectREFR::extraDataList` at 0xC8; `REFR_LOCK` flags at 0x0C (0x04 = leveled), base level at 0x0D.
+
+Effective level (console rule): `level = base`; if leveled and `base != iLockLevelMaxImpossible`:
+`level = min(99, base + GetAreaLevel(ref, false) * (int)fLeveledLockMult)`. The multiplier is
+truncated to an integer (`vcvttss2si`), so the default 1.5 acts as 1.
+
+### Lock-level settings (value IDs = setting object + 8)
+
+| Setting | Value ID | Default | Name setting | Name value ID | Default name |
+|---|---|---|---|---|---|
+| iLockLevelMaxEasy | 887875 | 25 | sLockLevelNameEasy | 820329 | Easy |
+| iLockLevelMaxAverage | 887878 | 50 | sLockLevelNameAverage | 820333 | Average |
+| iLockLevelMaxHard | 887881 | 75 | sLockLevelNameHard | 820337 | Hard |
+| iLockLevelMaxVeryHard | 887884 | 100 | sLockLevelNameVeryHard | 820341 | Very Hard |
+| iLockLevelMaxBarred | 887887 | 251 | sLockLevelNameBarred | 820357 | Barred |
+| iLockLevelMaxChained | 887890 | 252 | sLockLevelNameChained | 820361 | Chained |
+| iLockLevelMaxTerminal | 887893 | 253 | sLockLevelNameTerminal | 820345 | Requires Terminal |
+| iLockLevelMaxInaccessible | 887896 | 254 | sLockLevelNameinaccessible | 820349 | Inaccessible |
+| iLockLevelMaxImpossible | 887899 | 255 | sLockLevelNameImpossible | 820353 | Requires Key |
+| fLeveledLockMult | 887872 | 1.5 | | | |
+
+Every rung is a range, read in the table's order: the first with `level <= max` wins, and anything above
+Inaccessible is Requires Key (ID 45441). So a level of 180 counts as Barred. Integer and float
+settings are registered at startup (`ID 36435` / `ID 36434`, value in `r8d` / `xmm2`); string
+settings are static objects `{?, value char*, name char*}`. Data files can replace the values
+(localized names, modded thresholds), so read them at run time.
+
+Other settings seen: `fLockLevelBase` (obj `145ed9800`), `fLockLevelMult` (obj `145ed9820`, default -1.0),
+`fLockLevelAutoattemptPoints{Novice,Average,Hard,VeryHard}`.
+
+## Worn items, biped slots and armor addons
+
+Confirmed offsets (constants in `src/GameIDs.h`, `GameID::Layout`). CommonLibSF's compiled layout agrees with all of them; only its offset comments were stale (written for a 0x48 `TESObject`; it is 0x50). The one real difference was the slot mask's width, fixed in the fork branch `fix/armor-biped-material-swaps`.
+
+| Field | Offset | How confirmed |
+|---|---|---|
+| ARMO base classes | `TESFullName` 0xE8 ... `BGSBipedObjectForm` 0x200 ... `BGSInstanceNamingRulesForm` 0x270 | game RTTI base-class offsets |
+| ARMO biped slot mask | 0x208, **u64** (CommonLibSF had u32) | the component loader reads the `BO64` subrecord as 8 bytes into the component at +8 |
+| ARMO addon list `BSTArray<{u16 index; TESObjectARMA*}>` | 0x310 (size), 0x318 (data) | entries 0x10, addon at +8 |
+| ARMA race (`TESRaceForm` at 0x50) | 0x58 | RTTI |
+| ARMA biped slot mask (`BGSBipedObjectForm` at 0x60) | 0x68 | RTTI |
+| ARMA male / female biped model (`BGSModelMaterialSwap`, 0x28 each) | 0x90 / 0xB8 | ARMA Load (ID 61147): the MOD2 branch passes `arma+0x90` and the MOD3 branch `arma+0xB8` to the model loaders (IDs 47641, 47645); later members (0x130, 0x158, 0x180, 0x1A0, 0x1E0-0x1F8) match too |
+| ARMA additional races | 0x230 | follows from the confirmed layout |
+| `TESModel::model` (BSFixedString) | 0x08 | setter ID 47641 writes `[this+8]` |
+
+The worn flag is the inventory item's `flags & 7`, as in the fork. Slot numbers in the panel are bit indices (0-63).
+
+## Material swaps
+
+- `GetModelMaterialSwaps` (ID 47660, `0x1405F1F10`): `void (const TESModel* component, Visitor* visitor, bool create)`. Takes the global swap map's write lock, looks the component up (the key is the component's address), and if found (or `create`) calls `visitor->vtable[1](visitor, const Array*)`, then unlocks. Array is `{ u32 size; u32 capacity; BGSLayeredMaterialSwap** data }`.
+- Callers: TESModel code (ID 47640) with `create = false`; the model loader (ID 47645) with `create = true` while reading swap subrecords. The mod calls it with `false` and its visitor only copies the pointers, because the lock is held during the call.
+- `BGSLayeredMaterialSwap` (LMSW, form type 0xC6): entries `BSTArray` at +0x50, 0x1C0 bytes each: key material BSFixedString at +0x00, `KeyMaterialPathForm` at +0x08, `OverrideMaterialPath` BSFixedString at +0x10.
+- Not done yet: the reference's own `ExtraMaterialSwap` (0xB5, XMSP) and the swaps the renderer actually applied to the loaded 3D.
+
+## Editor IDs
+
+Most form types in Starfield don't keep their editor ID on the form (`GetFormEditorID` returns an empty string for factions, packages, quests, material swaps and more). The engine still has them in a global hash map, which `TESForm::LookupByEditorID` (ID 47403) searches:
+
+- **ID 883342**: pointer to the map.
+- Map layout (from 47403 and its find routine, ID 35641): entries at +0x10, capacity at +0x18 (a power of two), `BSReadWriteLock` at +0x30.
+- Entry, 0x18 bytes: `BSFixedString` key at +0x00, `TESForm*` at +0x08, `u32` next index at +0x10 (`0xFFFFFFFF` = empty slot; a chain ends at index == capacity).
+
+The mod walks the map once, under its read lock, and keeps the editor IDs of factions, packages, quests and material swaps by form ID.
+
+## Active magic effects
+
+From the `HasMagicEffect` condition (ID 65160), which calls the list walker ID 1016564:
+
+- `Actor`'s `MagicTarget` is at +0xD8 (RTTI; `Actor` vtable slot 0x4E0, ID 101882, returns `this + 0xD8`).
+- `MagicTarget` vtable slot 8 (ID 101877, both `Actor` and `PlayerCharacter`): the active effect list is at `process(+0x150) -> middleHigh(+8) + 0x238`, i.e. inside `MiddleHighProcessData`.
+- List: `BSReadWriteLock` at +0, then `{ u32 size; u32 capacity; ActiveEffect** data }` at +8 (reference-counted pointers; the walker copies them under the read lock).
+- `ActiveEffect`: caster `ObjectRefHandle` +0x44 (resolved by `GetCasterActor`'s helper, ID 96315), source +0x58, `EffectItem*` +0x60 (its +0x10 is the `EffectSetting`), elapsed seconds +0x80, duration +0x84 (timer update, ID 96332), magnitude +0x88 (returned by ID 96342 when flag 0x200 is set), flags +0x8C.
+
+## Default objects and the cosmetic toggles
+
+Default objects are `BGSDefaultObject` (DFOB) forms whose editor ID is the default object's name, so `TESForm::LookupByEditorID` (ID 47403) finds them; `object` (+0x48) points to the target form. The hide-spacesuit and hide-helmet actor values are reached through `ActorShouldHideSpacesuitCosmeticSettlementAV_DO` and `ActorShouldHideSpacesuitHelmetCosmeticBreathableAV_DO` (names from the executable).
+
+## Quest aliases on a reference
+
+`ExtraAliasInstanceArray` (extra type 0x80; CommonLibSF has its type and vtable IDs but no layout). From the walkers IDs 45555 and 45566, reached through 45039/45043 (which take the reference's `ExtraDataList` read lock at +0x20 for the lookup):
+
+- Array `{ u32 size; u32 capacity; Entry* data }` at +0x18, `BSReadWriteLock` at +0x28.
+- Entry, 0x18 bytes: quest at +0x00 (checked at run time to be a `TESQuest`), `BGSBaseAlias*` at +0x08.
+- `BGSBaseAlias` (from the `ShowQuestAliases` printer, ID 68500): name `BSFixedString` at +0x08, alias ID at +0x20, alias kind from vtable +0x28 (0 reference, 1 reference collection, 2 location). A quest's own aliases are at quest +0x90 (count at +0x88).
+
+## Highlighting objects (2026-11-26)
+
+The engine has two highlights. More Informative Console used the first in 1.4.0 and the second from 1.5.0 (not yet tested in game).
+
+### The console's own: `aConsoleSelectedRefColor` (weak on most materials)
+
+The game can already highlight the reference selected in the console, in the color of the INI setting `aConsoleSelectedRefColor:Menu` (`[Menu]`). Its default is 0, fully transparent, so nothing shows. The Nexus mods "Highlight Console Reference" and "ClickLight" just set it with `setini` through Console Command Runner. **In game (MIC 1.4.0), it shows on some materials (the ground, a suit patch) and barely on an NPC.**
+
+| ID | Address | What |
+|---|---|---|
+| 830364 | `14591DA98` | The setting object (`SettingT<INISettingCollection>`, vtable ID 393317): `{ vtable; value; default; key }` |
+| **830365** | `14591DAA0` | Its value, `u32` `0xAARRGGBB`: the same hex `setini "aConsoleSelectedRefColor:Menu" FFC6331E` takes and `getini` prints. The INI file takes `r,g,b,a` in decimal |
+| 830367 | `14591DAB0` | Its key, `const char*` |
+| 944389 | `1461FABE0` | `INISettingCollection*` singleton (CommonLibSF's ID is right) |
+| 113588 | `141EA5E60` | The console's set-selected-reference function (`this`, new handle in `edx`, a bool in `r8b`; the current handle is at `this`+0x58) |
+| 100069 | `1418C5E40` | `(manager ID 883606, NiAVObject* root, const float rgba[4])`: queues (or, on the render thread, runs) a walk that sets each geometry's 8-bit RGBA "geometry instance highlight"; alpha 0 clears it. Only while the byte at ID 935631 is set |
+
+113588 reads the color on every selection change; if it's non-zero, it calls 100069 for the old reference with the color saved at `this`+0x5C (cleared, so: off) and for the new one with the setting's color. With 0 it does neither, so setting 0 while something is highlighted leaves that highlight on. Materials blend the instance color in themselves, which is why most of them hardly show it. CommonLibSF's `Setting` has no RGBA accessor (its value union's `a` member is private).
+
+### The engine's object highlight: `HighlightManager` (fill and outline)
+
+The fill and outline the hand scanner, outpost building and the crafting menus draw (render passes `HighlightMask`, `HighlightPrepare`, `GatherHighlights`, `Highlight`; settings `[Highlight]`, `aHighlight*:Workshop`, `aHighlight*:Crafting`, `aHighlightScannable*:Monocle`). It's drawn over the object's shape whatever its materials. Each user owns a `HighlightManager`:
+
+- RTTI `.?AVHighlightManager@@`, vtable ID 400578 (only a destructor), 0x48 bytes: refcount +0x08, the set of geometry instances it highlighted at +0x18 (12-byte entries at +0x20, count +0x28), and the handle of its style in the renderer's style table at +0x40.
+- **Constructor ID 48694** `(HighlightManager* storage, const Style*)`: allocates the style slot and copies the style. Each user creates its own: game init (ID 102619, from the `[Highlight]` defaults, stored at ID 936871), the crafting menus (ID 95761, from the `:Crafting` settings), and IDs 97831, 97835, 121562.
+- **Style**, copied as is (0x20 bytes): fill `u32` +0x00 and outline `u32` +0x08, both `0xAARRGGBB` like the a-settings; outline thickness `float` +0x0C and hardness `float` +0x10; zeros elsewhere in every caller. Defaults: `fDefaultHighlightOutlineThickness` 1.0, `fDefaultHighlightOutlineHardness` 0.1 (value ID 820783). The weapon workbench: fill `40B3552C`, outline `FFB3552C`, thickness 1.0, hardness 0.1.
+- **ID 48700** `(const u32* styleHandle, const Style*)` rewrites a style (the scanner does it every frame to pulse its outlines); objects under the manager change with it.
+- **To highlight an object:** walk its 3D with **ID 126922** `bool (LocalFunction* visitor, NiAVObject* root)` (calls the visitor's slot 2 for each leaf, recursing through nodes: children at +0x138, count `u16` +0x142; holds a reference to each child while visiting it) and the visitor whose **vtable is ID 400574**: `{ vtable; Context* }`, `Context { HighlightManager*; u32 styleHandle }`. For each geometry (leaf vtable +0x50 = as-geometry; instance handle at geometry +0x1F0) it sets the instance's style (ID 48702, which records a change in the renderer's table every call) and adds the instance to the manager's set. The crafting menu (ID 97833) does exactly this; vtable ID 400572 is the matching remove visitor (`Context { HighlightManager* }`), and ID 400568 sets a style without the set (`Context { u32 styleHandle }`).
+- **ID 48696** `void (HighlightManager*)` takes the highlight off every instance in the set (checking each handle is still alive) and empties it.
+- `TESObjectREFR` vtable slot 0xAC returns the reference's 3D as an `NiPointer<NiAVObject>` through a hidden pointer (refcount `u32` at +8; at zero, vtable slot 1 deletes).
+
+## Player camera and the dialogue camera (2026-11-25)
+
+For DialogueOverhaul-SF (based on the approach of JonathanFeenstra/DisableDialogueCameraSFSE, last built for 1.7.29, which hooked `SetCameraState` and skipped `kDialogue`). In game (0.1.0-0.3.0), skipping state 17 keeps the normal camera, **but leaves the player unable to move, permanently**, when the game's Dialogue Camera option is on (see "Why skipping the dialogue camera locks the player"). During a conversation the game requests state 17 again every frame (~60/s, from several threads). **DialogueOverhaul-SF is shelved:** the vanilla option plus Dialogue Movement Enabler does what it was for (below).
+
+| ID | Address | What | How confirmed |
+|---|---|---|---|
+| **937788** | `1461DD460` | `PlayerCamera*` singleton (global pointer) | written right after the `PlayerCamera` constructor call at `141a1e128` |
+| 113379 | `141e89c90` | `PlayerCamera` constructor | stores primary vtable `144d04f88` (ID 459725; RTTI `.?AVPlayerCamera@@`, COL offset 0) |
+| 113384 | `141e8a3a0` | Creates the camera states and stores them in `cameraStates[]` | constructs `DialogueCameraState` (vtable `144c27500`, ID 431020; alloc 0x388) with state id `0x11` |
+| **113375** | `141e89940` | `void PlayerCamera::SetCameraState(PlayerCamera*, u32 state)` | `rbx = [rcx + state*8 + 0x188]`; current state at `+0x10`; special-cases current == `[+0x210]` (dialogue state) when leaving it, calling 102808 with the player; 29 callers with constant states |
+| 113405 | `141e8cea0` | Starts the dialogue camera (`PlayerCamera*`, target) | fills the dialogue state (`[+0x210]`: +0x360 position, +0x37A, +0x28A), calls `141e8d410(cam, target)`, then `SetCameraState(cam, 0x11)` at `141e8cfea`; one caller |
+| 102807 | `141a56fe0` | Dialogue start (player in `r15`) | reads the Dialogue Camera option (923937); sets **player `+0x208` \|= 0x400000** (`141a57a37`); calls 102602(true) (`141a57c83`), then 113405 (`141a57c94`) |
+| 102602 | `141a1c480` | Sends a bool event through the source from 102601 (visitor vtable `144cbf400`, `BSTEventSource::Notify` 123824) | `true` from dialogue start, `false` from 102808 |
+| **102808** | `141a57d20` | Dialogue-camera cleanup (player, bool, bool) | **runs only if the camera is in the dialogue state** (`[cam+0x10] == [cam+0x210]`); calls 102225, camera 113406, 100927(player), clears player `+0x208` bit `0x400000`, sends the event with `false`. Called by `SetCameraState` on leaving state 17 and by the settings handler (88706) when the option is turned off |
+| 74555 | `140f9b8b0` | `DialogueCameraState` vtable slot 10 (its Begin): uses the "DialogueCamera Input Layer" | |
+| 66916 | `140c6f020` | `ToggleControlsDriven` (TCD) console command handler | Param 0/1/2 branches; 0 and 1 call `141e90300` (camera target setter, with the player or the command's reference) |
+
+Layout: `PlayerCamera::currentState` at +0x10 (its state id at `TESCameraState + 0x50`; 0 = first person); `cameraStates[]` (ref-counted `TESCameraState*`, count at +0x40) at +0x188; dialogue state at +0x210 (index 17); index 23 at +0x240. `TESCamera::cameraRoot` (`NiNode*`) at +0x08; camera code reads its world rotation rows at node +0x80/+0x90/+0xA0 and translation at +0xB0, confirming `NiAVObject::world` at +0x80. In first person, the camera root's view direction is its rotation matrix's column 1, negated (found by DropOverhaul-SF's calibration in game).
+
+**Enum shift:** in 1.16.244 the dialogue state is **17**, not CommonLibSF's `kDialogue` = 16; states from there on are one higher than CommonLibSF's list.
+
+**Stale CommonLibSF IDs (1.16.244):** `PlayerCamera::SetCameraState` 166078 -> `14323af10`, `ForceFirstPerson` 166029 -> `1432381f0`, `ForceThirdPerson` 166031 -> `143238370`, `QCameraEquals` 166081 -> `14323b1d0`, `Singleton` 878523 -> `145d8eef8`: none are the camera functions. Console Command Runner's `ExecuteCommand` 166307 and Scaleform manager 879512 are stale too (its last commit is January 2024).
+
+Unique `.text` signature for `SetCameraState` (32 bytes, includes the 0x188 offset); the first 5 bytes (`mov [rsp+8], rbx`) are position-independent, so a hook can copy them into a stub:
+`48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 30 8B EA 48 8B F9 48 8B 9C E9 88 01 00`
+
+### Why skipping the dialogue camera locks the player
+
+With the Dialogue Camera option on, dialogue start (102807) sets player flag `0x400000` (`+0x208`) and sends the bool event with `true`, then asks for the dialogue camera. The only code that undoes both is 102808, and it does nothing unless the camera is in state 17. A hook that drops the state-17 request leaves the flag set and the event at `true` for good: the player can't move during or after the conversation (in-game result with DialogueOverhaul-SF 0.3.0; Feenstra's 1.7.29 plugin had the same problem and ran `player.ToggleControlsDriven 1` on dialogue close). **Use the game's own Settings > Accessibility > Dialogue Camera = off instead**: the game then skips the close-up itself.
+
+## Dialogue controls and input (2026-11-25)
+
+**Input-enable layers are not what blocks walking in conversations with the camera option on.** DialogueOverhaul-SF 0.3.0 logged, 30 frames into a conversation (option on): enabled user flags `FFFFFFBF` (only fighting off), so walking was enabled; force-enabling walking/looking/jumping/sneaking (`0x483`) and running/sprinting (`0x500`) changed nothing.
+
+- **`BSInputEnableManager`** (singleton ID 938036, `1461DF328`): CommonLibSF's layout is right for 1.16.244. Cache lock (`BSSpinLock`) +0x88, enabled user flags +0x90, enabled other flags +0x94, force-enabled user flags +0x98, force-enabled other flags +0x9C, layer lock +0xA0. CommonLibSF's `BSSpinLock::Lock` (123819) is the function the game calls, and `Unlock` (35630, takes `BSSpinLock**`) is the same code the game inlines.
+- The console command **`DumpInputEnableLayers` (`diel`)**, handler ID 66982 (`140c77c60`): "Dumps all currently used input enable layers to the console". It prints "Force-enabled controls:" (from +0x98/+0x9C) and "Layer-disabled controls:".
+- `EnableUserEvent` (63121, `140b21940`): `(layer*, flags, bool enable, sender)`; it runs its update through ID 124231. Layers are allocated with `AllocateNewLayerImpl` (124211) or the wrapper ID 124210 (`1422f6d10`), each with a debug name.
+- **Dialogue menu** (ID 90371, `141591490`): allocates "DialogueMenu Input Layer" (menu + 0x688), disables user flags 0x40 (fighting), then, **only when the Dialogue Camera option is off**, also 0xD61 (walking, POV switch, fighting, menu, jumping, bit 11).
+- **Dialogue Camera option** (bool, ID **923937**, `145F467F0`, .bss; 1 = on): the game's Settings > Accessibility > Dialogue Camera toggle, which update 1.11.36 added. Its object is ID 923936 (vtable with an on-change callback at +0x10; value at +8). The settings handler (ID 88706) writes it; turning it off mid-dialogue calls 102808. The settings menu builder (ID 88735) creates it as item `0x4A` (`$Dialogue Camera` / `$Dialogue Camera Desc`).
+- Other dialogue-related layers: "Post-Dialogue Attack Delay" (ID 90370; disables 0x40), "SceneActionDialogue Input Layer" (ID 67836), "DialogueCamera Input Layer" (ID 74555).
+- Other named layers (for later): Workshop Message, Favorites Menu, Console/old script system, Animation objects, ShipActionCameraState, Workshop Camera, Activation Handler Disable, Toggle POV, Cruise Mode Arrival, MonocleMenu, PhotoModeMenu, Scope Menu, SpaceshipHudMenu, Workshop Menu, Far Travel, Waiting for wait menu.
+
+### How Dialogue Movement Enabler does it (RoseEden30/DialogueMovementEnabler, 1.1.1, 2026-10-21, GPL-3.0)
+
+Works only with the Dialogue Camera option **off** (it stays inactive when the option is on). **Confirmed in game (2026-11-25):** with Dialogue Camera off and W/A/S/D unbound from the Menu Up / Down / Left / Right actions in the game's control settings, it gives movement during conversations and the movement keys no longer choose lines. All its IDs check out in 1.16.244:
+
+| ID | Address | What |
+|---|---|---|
+| 460296 | `144d08418` | `DialogueMenu` vtable (RTTI `.?AVDialogueMenu@@`); slot 7 = 113829 (`141eb8b70`), the menu's open handler |
+| 938423 | `1461E2320` | `DialogueMenu*` instance pointer (its input layer at +0x688) |
+| 433847 | `144c43f70` | `PlayerControls::Manager` vtable (RTTI `.?AVManager@PlayerControls@@`); slot 1 = **82442** (`1412c5730`), `PerformInputProcessing(this, InputEvent* head)`. The manager (constructor ID 82438) has base vtables at +0, +0x10, +0x20 ... +0x50; its singleton pointer is ID 938464 (`1461E23E0`) |
+| 937580 | `145FD9B80` | `UI*`; byte `+0x539` is 0 while a menu blocks gameplay input |
+| 938003 / 469954 | | `ControlMap*` and its vtable (`.?AVControlMap@@`); context table at +0x10, index 0 = MainGameplay; per device (4) `{ u32 count; u32; KeyMapping* keys }`; `KeyMapping` 0x28 bytes: `BSFixedString userEvent` +0x00, `i32 key` +0x08, `i32 modifier` +0x0C (0xFF = none) |
+| 116731 | | Papyrus `Actor.GetSitState` (used to keep a seated player seated) |
+
+1. After the dialogue menu's open handler, it re-enables walking (and optionally jumping, POV switch) on the menu's own layer (`EnableUserEvent(layer, flags, true, Menu)`).
+2. **The key part:** while a menu is open, key events carry the menu's user-event names (W/S arrive as menu navigation), so `PlayerControls` ignores them. Its `PerformInputProcessing` hook renames each `IDEvent` whose device and key match a MainGameplay binding to that binding's name (`Forward`, `Back`, `StrafeLeft`, `StrafeRight`, `MoveUp`, `MoveDown`, `Move`, `Run`, `Sprint`, `ToggleAlwaysRun`, `Jump`, `Sneak`, `TogglePOV`, `ZoomIn`, `ZoomOut`) and clears its `disabled` byte (4 = disabled) before calling the original. Only while UI `+0x539` != 0. The renaming doesn't keep the dialogue menu from reading the same keys: that takes unbinding them from the menu actions.
+3. Extras: ends the conversation past a distance (19 m by default), drag/edge/free look.
+
+Its vtable hooks check the slot still holds the original function before installing: another plugin that hooks the same vtable slot first makes it refuse ("PlayerControls not recognized"). Hooking `PlayerControls` input elsewhere should patch the function body, not the slot. Its in-game success also confirms CommonLibSF's `InputEvent`/`IDEvent` layout (`next` +0x18, `strUserEvent` +0x28, `idCode` +0x30, `disabled` +0x34) for 1.16.244.
+
+`PerformInputProcessing` itself (82442): resets the movement input (+0x58..+0x6B) and adds the frame time (global at `145FBF9A8`) to a timer at +0xAC before reading the events; one call per frame, confirmed in game. It starts with 22 position-independent bytes, the first 5 (`mov [rsp+18h], rbx`) copyable into a stub:
+`48 89 5C 24 18 55 56 57 41 56 41 57 48 83 EC 20 48 8B FA 48 8B F1` (not unique in `.text`: check it at the known address, don't search for it).
+
+### Keyboard and mouse input devices
+
+- The game reads both with Raw Input (`RegisterRawInputDevices` in ID 99374: keyboard usage 6 and mouse usage 2, **flags 0**, so Windows still gets normal messages and `GetAsyncKeyState` works). Raw input is read in ID 124052 (`1422d7a00`).
+- **Keyboard** (`BSPCKeyboardDevice`, vtable `144d5b938`): key state is a byte per Windows virtual-key code, current at device +0x180, previous at +0x80 (Shift split into left/right with `MapVirtualKey`, numpad keys remapped by NumLock). Its poll (ID 124263, vtable slot 2) sends a `ButtonEvent` every frame for each key that is down or was down last frame: **`idCode` = virtual-key code**, value 1.0 down, 0.0 released.
+- **Mouse** (`BSPCMouseDevice`, vtable `144d5ba28`): ID 124260 sets button bits at device +0x81 from the raw flags (bit 0 left, 1 right, 2 middle, 3 and 4 the side buttons) and the wheel at +0x82; the poll code at `1422fad30` sends a `ButtonEvent` per button that is down or was down last frame: **`idCode` 0 left, 1 right, 2 middle, 3 / 4 side** (left/right swapped when a game flag at `145FAE600` is set), wheel `0x800` up / `0x900` down.
+- So a Windows key code from settings (as OSF Settings stores them; "MOUSE3" = `0x04`) maps to keyboard `idCode` unchanged, and `0x01/0x02/0x04/0x05/0x06` to mouse codes 0/1/2/3/4. DropOverhaul-SF 0.3.1 confirmed in game that both its sources (these events and `GetAsyncKeyState`) see the side button (`0x05`). On the mouse used for testing, the middle button reached neither.
+
+## Objects: crosshair target, moving, physics (2026-11-25)
+
+For DropOverhaul-SF (a Starfield take on Skyrim's Object Manipulation Overhaul). **In game:** 0.1.0-0.3.0 never reacted to the pick-up key (0.2.0 relied on OSF Settings key presses and an SFSE task; 0.3.0 polled `GetAsyncKeyState` from the frame hook, with the middle mouse button, which didn't register). **0.3.1 picks up and puts back objects correctly** (`GetActivatePickRef`, `SetMotionType`, `MoveTo` and the reference's position all confirmed), but carried them 40 m away because its distances assumed Skyrim's units; 0.4.0 measures distances and speed in meters.
+
+| ID | Address | What | How confirmed |
+|---|---|---|---|
+| **938422** | `1461E2318` | `ViewCaster*` (global pointer to the static ViewCaster, ID 950058 at `1482D7B60`) | set in game init (ID 102619, `141a1e15c`) right after the PlayerCamera; vtable `144c44568` (RTTI `.?AVViewCaster@@`) |
+| **82616** | `1412e2680` | `ObjectRefHandle* ViewCaster::GetActivatePickRef(ObjectRefHandle* out)`: returns `+0x10` under the lock at `+0x50` | 18 engine callers; in game |
+| 82617 | `1412e2740` | Same for `+0x14` (a second target handle; 2 callers) | |
+| 82615 | `1412e2580` | Copies the update data: hit position `+0x40` (`NiPoint3`) when `+0x4C` is set, `+0x10` handle, `+0x20`/`+0x28` | |
+| 82613 | `1412e2490` | Resets: `+0x10..+0x1C` = invalid handles, `+0x20/+0x28/+0x30` = 0, `+0x34` = FLT_MAX (distance) | |
+| **944496** | `1461FAE90` (.bss) | `u32` invalid `ObjectRefHandle` value, set at startup | passed as MoveTo's target handle by the SetPosition/SetAngle functors |
+| **118176** | `142062f50` | `MoveTo(TESObjectREFR*, const ObjectRefHandle& target, TESObjectCELL*, TESWorldSpace*, const NiPoint3& pos, const NiPoint3& angle)` (0xA49 bytes; actors go through ID 101064) | called by SetPositionFunctor/SetAngleFunctor apply (IDs 118197 / 118200); in game |
+| 118468 / 118440 | `1420810e0` / `14207f690` | Papyrus `ObjectReference.SetPosition` / `SetAngle`: queue `SetPositionFunctor` (vtable `144d39e10`) / `SetAngleFunctor` (`144d39e78`); slot 4 = type id (6 / 7), slot 5 = save, slot 6 = load, slot 7 = apply | |
+| 118463 | `1420809a0` | Papyrus `SetMotionType(int, bool abAllowActivate)`: accepts only 1 (dynamic) and 2 (keyframed); queues `SetMotionTypeFunctor` (vtable `144d3a460`, run = slot 1, ID 118460) | |
+| **125023** | `142357d20` | `bool SetMotionType(NiAVObject* root, u32 type, bool, bool, bool)`: the functor calls `(root, type, true, false, !abAllowActivate)` | returns false early if the 3D has no physics (check via ID 128205); in game |
+| **38044** | `140353250` | `bool (TESObjectREFR*, u32 mask)`: `LOADED_REF_DATA` flags (`ref+0xB8` -> `+0x20`) under its lock; SetMotionType requires mask 1 | |
+| **147423** | `142be6710` | `void (PhysicsOwner*, bool)`: wakes the bodies; the functor calls it after switching to dynamic | |
+| 118235 / 118277 / 118327 / 118356 / 118385 / 118394 / 118447 / 118486 / 118487 | | Papyrus `ApplyHavokImpulse`, `EnableNoWait`, `GetSafePosition`, `Is3DLoaded`, `MoveTo`, `PlaceAtMe`, `SetScale`, `StopTranslation`, `TranslateTo` natives | name strings |
+| 117391 | `14200bcb0` | Papyrus `GetPlayerGrabbedRef` native (the vanilla E-grab target) | |
+| **86800** | `1414915a0` | `BSTEventSource<ShowHUDMessageEvent>*()`; Papyrus `Debug.Notification` (ID 117311) sends `{ BSFixedString text; BSFixedString sound (empty); u16 1 }` through `BSTEventSource::Notify` (123824) | CommonLibSF has this ID as `ShowHUDMessageEvent::GetEventSource`, without a layout; its `HUDNotificationEvent::GetEventSource` is 0 |
+
+SetMotionTypeFunctor's run, step by step: get the 3D through `TESObjectREFR` vtable slot **0xAC** (`NiPointer<NiAVObject> Get3D()`, returned through a hidden pointer, `rdx`); require `38044(ref, 1)`; `125023(...)`; `ref->AddChange(4)` (vtable slot 0x17); then walk up from the root (`NiAVObject::parent` +0x38): a node with bit 14 of its flags (+0x118) set holds the physics (its vtable slot 7 returns an object with the ref-counted owner at +0x180); a node whose vtable slot 14 returns non-null ends the walk. For dynamic, `147423(owner, true)`; for keyframed, `owner+0x70`'s vtable slot 8.
+
+Layout (game code): `TESObjectREFR` angle +0x80, position +0x8C (`OBJ_REFR` at +0x80), parent cell +0xB0, `LOADED_REF_DATA*` +0xB8 (3D at +0x08), form ID +0x28, form type +0x2E (0x4B = actor). **`TESObjectCELL`: the interior flag is at +0x48 and the cell data at +0x58** (CommonLibSF says `cellFlags` +0x40: 8 bytes off); an exterior cell's worldspace is at +0x110.
+
+Not found yet: a physics ray cast (Starfield uses Havok `hknp`; Skyrim mods' `hkp` ray collectors don't apply).
+
+## Control map and saved keybindings (2026-12-19)
+
+Checked in the installed `Starfield.exe` with `versionlib-1-16-244-0.bin`. It agrees with OSF's CommonLibSF fork, `docs/control-map.md`.
+
+| ID | RVA | What |
+|---|---|---|
+| 938003 | `0x61DE668` | `ControlMap*` singleton |
+| **124116** | `0x22EA8F0` | `LoadMappings()`: builds the baked default text, then calls `ParseMappings` at `+0x45` (RVA `0x22EA935`, bytes `E8 46 01 00 00`). **It does not re-apply saved bindings** |
+| 124117 | `0x22EAA80` | `ParseMappings(text)`: clears every mapping and builds them again from the defaults |
+| 124127 | `0x22EDF00` | `ApplyCustomMappings(device, block)` |
+| **124129** | `0x22EE330` | `LoadCustomMappings()`: reads `ControlMap_Custom.txt` and applies it |
+| 124124 | `0x22ED270` | `ResolveLinkedMappings()` |
+
+- The `ControlMap` constructor calls 124116 (`0x22EA6FD`), then 124129 (`0x22EA70C`, only if the main context exists), then 124124 (`0x22EA714`). The Controls menu's reset calls only 124116 and 124124. **A plugin that calls `LoadMappings` after startup sets every binding back to the default in memory.** The file stays as it is until the player changes a binding, and then the game saves the defaults plus that change.
+- `ControlMap_Custom.txt` is in `Documents\My Games\Starfield` and is binary. There is one block per device (keyboard, mouse, gamepad). Each block starts with version byte `3` and a big-endian `u16` length that includes the 3-byte header. Each record holds a context name, an action name (both NUL-terminated), a key count (1-2), big-endian `u32` keys, the current slot, the original slot and flags. Records name the action, so mod actions survive changes in load order.
+- **Collision seen in one setup (2026-12-19):** Cutaway Door Manager (SiOD, Nexus 19082, `cutaway.dll`) hard-codes the call site `0x22EA935` and redirects it before `DualStarbornPowers.dll` loads, because SFSE loads plugins in name order. After that, Starborn Power Slots 1.3 finds no `E8` call to `ParseMappings` ("call sites patched: 0"). At data load it falls back to calling 124116 on the `ControlMap` ("reloading the bindings"), which resets every keybinding on every launch. OSF Settings hooks the same call site later, through `REL::THook`, which chains whatever is there.
+
+## Contributing to CommonLibSF
+
+`libxse/commonlibsf` (which OSF's fork syncs from) still has both at 0 in `include/RE/IDs.h`:
+`TESObjectREFR::GetLock{ 0 }; // 107581` -> **64290**, and `REFR_LOCK::GetLockLevel{ 0 }; // 84103` -> **45439**.
+Both match the signatures CommonLibSF already declares (`REFR_LOCK* TESObjectREFR::GetLock() const`;
+`LOCK_LEVEL REFR_LOCK::GetLockLevel(const TESObjectREFR*) const`).
+
+Also candidates: `PlayerCamera::SetCameraState` -> **113375** and `PlayerCamera::Singleton` -> **937788** (confirmed in game through DialogueOverhaul-SF 0.1.0), and the `CameraState` enum (insert one state before `kDialogue`; which one is not yet identified). From DropOverhaul-SF (confirmed in game with 0.3.1): `TESObjectREFR::Get3D` is vtable slot 0xAC (its `Unk_AC`); `TESObjectCELL` member offsets from `cellFlags` on (+0x48, not +0x40); `HUDNotificationEvent::GetEventSource` (0) vs `ShowHUDMessageEvent::GetEventSource` 86800, which is what `Debug.Notification` uses. `Setting` could get `GetRGBA`/`SetRGBA` for `a`-type settings (value `0xAARRGGBB`). A `HighlightManager` class (layout and IDs above) once confirmed in game.
