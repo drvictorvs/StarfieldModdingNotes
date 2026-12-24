@@ -307,7 +307,7 @@ For Grab Props SF 0.1.0 on Steam 1.16.244.0. **In game:** the earlier LodgeGrabT
 
 ### Grab Props SF 0.3.0: more props, mesh physics and add-on indices (2026-12-24)
 
-**Status.** Source, item table and scan tools: [GrabPropsSF](https://github.com/drvictorvs/GrabPropsSF). Offline only: full scan of the installed plugins and mesh archives, simulated host, checks of the built ESM. No game code IDs changed from 0.2.0. In-game behavior of the new props is not confirmed yet.
+**Status.** Source, item table and scan tools: [GrabPropsSF](https://github.com/drvictorvs/GrabPropsSF). Offline only: full scan of the installed plugins and mesh archives, simulated host, checks of the built ESM. No game code IDs changed from 0.2.0. In game the plugin loads, finds all four add-ons and converts refs (Lodge: 124, of which 17 are new props). Holding and taking the new props is not confirmed yet.
 
 **Which MSTT can be a loose item.** The catalog has 254 of the 1,771 MSTT in Starfield.esm, plus 27 from Shattered Space and SFBGS050. All of them pass these checks:
 
@@ -329,6 +329,8 @@ For Grab Props SF 0.1.0 on Steam 1.16.244.0. **In game:** the earlier LodgeGrabT
 | SFBGS050.esm | 09C7C2 | `sfbgs050_terranarmada_robotpart01_arm_l_movablestatic.nif` |
 
 **Exclusions.** 14,877 base-game and 3,861 add-on placements are skipped: `VMAD`, linked refs, enable parents, activate parents, pack-in, ship blueprint and workshop fields, plus persistent refs. 0.2.0 checked only Starfield.esm IDs and converted about 2,450 such add-on placements. Placements added by other mods still have no list.
+
+**Statics (STAT) survey.** Starfield.esm has 20,607 STAT. Only 88 use a mesh whose bodies are all dynamic on layer 4, placed 1,635 times (desk lamps, loose books, single sheets of paper, human bones, conference phones). About 15,200 have one fixed body (motion type 0) on layer 1. In the Lodge (cell 0006BB29) 5,246 of 7,069 placed refs are STAT, and 8 of those have a dynamic mesh. Closed versions of loose props are often fixed statics while the open ones are MSTT: `cardboardbox01.nif`, `storagebina_02.nif`, `wastebarreldrum_01.nif`. Pointing such a ref at a MISC with the same mesh would not make it movable, since the mesh's own body is fixed; that needs a mesh with a dynamic body. Bethesda did this for Shattered Space's floating props (`sfbgs001_storagebina_02.nif` and others under `dlc001\oracle\floatingobjects`). Not tested: whether a STAT ref can be switched to MISC before attach the way MSTT can.
 
 ## Control map and saved keybindings (2026-12-19)
 
