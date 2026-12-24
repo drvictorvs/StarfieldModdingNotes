@@ -305,6 +305,31 @@ For Grab Props SF 0.1.0 on Steam 1.16.244.0. **In game:** the earlier LodgeGrabT
 
 **Live test.** Disable the old ESM and 0.1.0. On a separate pre-test save, enable the 0.2.0 DLL and item master, enter the Lodge and check `GrabPropsSF.log` for `Ready`, `Pre-attach cell=0006BB29` and `Assigned ref=001518DB`. Confirm a MISC base and the native Take or Steal prompt. Try holding E, releasing, taking a permitted item, saving in a new slot, reloading and dropping it. Check for duplicates and compare a normal mug. The new build has no hold log.
 
+### Grab Props SF 0.3.0: more props, mesh physics and add-on indices (2026-12-24)
+
+**Status.** Offline only: full scan of the installed plugins and mesh archives, simulated host, independent read of the built ESM. No game code IDs changed from 0.2.0. In-game behavior of the new props is not confirmed yet.
+
+**Which MSTT can be a loose item.** The catalog has 254 of the 1,771 MSTT in Starfield.esm, plus 27 from Shattered Space and SFBGS050. All of them pass these checks:
+
+- Record flags 0 and `DATA` = 4, no `VMAD`, no `DEST`. Explosive tanks (`TRP_*`) fail this. Record flag 0x02000000 marks larger obstacles (floor cleaner, industrial crates).
+- Every Havok body in the mesh is dynamic and on collision layer 4 (clutter). A fixed body next to dynamic ones means built-in furniture with moving parts (cabinets, toilets, server racks). Layer 29 is ship parts, asteroids, space junk and star station pieces.
+- Several dynamic bodies are normal for hinged props (stepladders, bucket handles, microwave door). Vanilla does the same: MISC `Broom_03_SwapToMovableStatic` uses the two-body `ih_broom_03.nif`.
+
+**Reading physics from a NIF.** `bhkPhysicsSystem` holds a Havok tagfile (`TAG0`; section sizes are big-endian, low 24 bits). In `DATA`, the u32 at +56 is the `ITEM` index of the body array. Each body is 192 bytes: collision filter u32 at +16 (layer = low 7 bits), motion type byte at +40 (0 static, 1 keyframed, 2 dynamic), mass float at +112. All 1,456 meshes with physics parsed this way, and 252 matched an earlier separate reading.
+
+**Model bounds.** A Starfield `BSGeometry` stores its bounding sphere (4 floats), then box center and half-extents (6 floats) right after the NiAVObject fields. Walked through the node transforms, this gives the record's `OBND` to within 0.1 mm at the median over 127 props. Human bones and three alien skulls have an all-zero `OBND` in the game data, so the items use computed bounds.
+
+**Form IDs of official add-ons.** ShatteredSpace, SFBGS00D and SFBGS050 are full masters. SFBGS003 is a medium master (`FDxxyyyy`: index in bits 16-23, 16-bit local ID). To find an index at run time with only the calls 0.2.0 already uses, look up one known MSTT local ID (47401) under every index and check form type and mesh path. This needs no layout for the full or medium file arrays.
+
+| Add-on | Local ID used | Mesh |
+|---|---|---|
+| ShatteredSpace.esm | 0E426A | `sfbgs001_cremationurn01.nif` |
+| SFBGS003.esm (medium) | F52F | `sfbgs003_hope_riser_b.nif` |
+| SFBGS00D.esm | 011BC6 | `fireextinguisher01hulk.nif` |
+| SFBGS050.esm | 09C7C2 | `sfbgs050_terranarmada_robotpart01_arm_l_movablestatic.nif` |
+
+**Exclusions.** 14,877 base-game and 3,861 add-on placements are skipped: `VMAD`, linked refs, enable parents, activate parents, pack-in, ship blueprint and workshop fields, plus persistent refs. 0.2.0 checked only Starfield.esm IDs and converted about 2,450 such add-on placements. Placements added by other mods still have no list.
+
 ## Control map and saved keybindings (2026-12-19)
 
 Checked in the installed `Starfield.exe` with `versionlib-1-16-244-0.bin`. It agrees with OSF's CommonLibSF fork, `docs/control-map.md`.
