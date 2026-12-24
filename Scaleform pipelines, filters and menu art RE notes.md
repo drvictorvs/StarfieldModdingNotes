@@ -1,6 +1,6 @@
 # Scaleform pipelines, filters and menu art (Starfield 1.16.244, 2026-12-24)
 
-Found while making Hearthlight, an interface theme that edits the game's menu movies. Most of it was read in `Starfield.exe`; the crash causes were matched against crash logs. Each part says what was confirmed in game.
+Found while making [Hearthlight](https://github.com/drvictorvs/HearthlightSF), an interface theme that edits the game's menu movies. The scripts named here are in its repository: `menus/safe.py` adds the tint, `menus/drawcheck.py` tests every picture against the game's list, `bench/` runs menus outside the game. Most of it was read in `Starfield.exe`; the crash causes were matched against crash logs. Each part says what was confirmed in game.
 
 ## Any drawing the game has no pipeline for crashes at `+29D1225`
 
