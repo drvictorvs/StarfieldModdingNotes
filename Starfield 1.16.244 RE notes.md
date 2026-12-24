@@ -265,7 +265,7 @@ Layout (game code): `TESObjectREFR` angle +0x80, position +0x8C (`OBJ_REFR` at +
 
 ### Hold Activate and the physics pick (2026-12-24)
 
-For Grab Props SF 0.1.0 on Steam 1.16.244.0. **In game:** the earlier LodgeGrabTest.esm experiment worked for the player. It pointed three placed refs at new MISC forms using the same models. **Static analysis and simulated tests only for the DLL:** it supplies a target for one grab attempt while keeping the original MSTT. Whether Havok accepts that target still needs a live test. The ESM result alone doesn't establish why a particular native pick fails.
+For Grab Props SF 0.1.0 on Steam 1.16.244.0. **In game:** the earlier LodgeGrabTest.esm experiment worked for the player. It pointed three placed refs at new MISC forms using the same models. **First live DLL launch confirmed.** SFSE loaded GrabPropsSF 0.1.0 and the plugin logged `Ready` with all 112 models. This confirms installation of the hook. The plugin keeps the original MSTT and supplies a target only during a grab attempt. Aiming alone produces no HUD prompt and no `hold:` log line. Target selection and the physics grab still need a live test.
 
 | ID | Address or offset | Evidence |
 |---|---|---|
@@ -284,7 +284,7 @@ For Grab Props SF 0.1.0 on Steam 1.16.244.0. **In game:** the earlier LodgeGrabT
 - **MSTT layout:** 59718 writes type 2C at +2E, the model component vtable (410414) at +E8 and the data byte at +1C0. The path's BSFixedString is at +F0. The destructible component is at +178 with data at +180. For this build the actual model and data offsets are eight bytes later than the older header comments.
 - The baseline list is 112 exact mesh paths matching 127 Starfield.esm MSTT forms. The default rules exclude 123 vanilla placements with an attached VMAD. A path match also covers mod-added copies. It cannot identify every script or quest alias added by another plugin.
 
-**Field test.** Disable LodgeGrabTest.esm and use a save from before that experiment. In the Lodge basement compare open bin `001518DB`, filing box `001518E4`, ladder `001518D8`, a mug and a wall. Confirm the three bases still show MSTT, a tap does not take them, and a hold moves and releases them. A logged submission only confirms target selection. Verify the actual grab separately.
+**Field test.** Disable LodgeGrabTest.esm and use a save from before that experiment. Stand close in first person with the scanner and console closed. Aim directly at the prop and **hold Activate even when the HUD is blank**. With `Debug=1`, check `GrabPropsSF.log` for `hold:` lines after trying both a prop and a loose mug. In the Lodge basement compare open bin `001518DB`, filing box `001518E4`, ladder `001518D8`, a mug and a wall. Confirm the three bases still show MSTT, a tap does not take them, and a hold moves and releases them. A logged submission only confirms target selection. Verify the actual grab separately.
 
 ## Control map and saved keybindings (2026-12-19)
 
