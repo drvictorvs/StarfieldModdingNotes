@@ -263,7 +263,28 @@ SetMotionTypeFunctor's run, step by step: get the 3D through `TESObjectREFR` vta
 
 Layout (game code): `TESObjectREFR` angle +0x80, position +0x8C (`OBJ_REFR` at +0x80), parent cell +0xB0, `LOADED_REF_DATA*` +0xB8 (3D at +0x08), form ID +0x28, form type +0x2E (0x4B = actor). **`TESObjectCELL`: the interior flag is at +0x48 and the cell data at +0x58** (CommonLibSF says `cellFlags` +0x40: 8 bytes off); an exterior cell's worldspace is at +0x110.
 
-Not found yet: a physics ray cast (Starfield uses Havok `hknp`; Skyrim mods' `hkp` ray collectors don't apply).
+### Hold Activate and the physics pick (2026-12-24)
+
+For Grab Props SF 0.1.0 on Steam 1.16.244.0. **In game:** the earlier LodgeGrabTest.esm experiment worked for the player. It pointed three placed refs at new MISC forms using the same models. **Static analysis and simulated tests only for the DLL:** it supplies a target for one grab attempt while keeping the original MSTT. Whether Havok accepts that target still needs a live test. The ESM result alone doesn't establish why a particular native pick fails.
+
+| ID | Address or offset | Evidence |
+|---|---|---|
+| 82176 | `1412B7D50` | Activate handler. Checks button value and elapsed hold at +48/+4C, reads `fZKeyDelay:Controls` (915151), calls 102774 at +14A and +250. Checks player +F54 after the call. Calls 102780 at +5BD for release. |
+| 102774 | `141A4DBF0` | Native grab attempt. At +70 calls 82615 with ViewCaster (938422) and a 32-byte result at rsp+48. Checks the hit, resolves the reference, examines body state and compares mass with `fGrabMaxWeightWalking` (908177) or the ragdoll limit (908180). Calls 102778 at +6CC. |
+| 82615 | `1412E2580` | Reads the pick under the ViewCaster lock. The caller's result has scene-space XYZ +00, handle +0C, node +10 and a second pointer +18. The two pointers come from ViewCaster +20/+28. 82616 only returns a handle. |
+| 102778 | `141A4F060` | Starts the regular physics grab. In the observed path, writes the handle to player +DA4 and the grab state to +F54. 117391 reads +DA4. |
+| 63989 | `140B91BF0` | Handle getter with a this-adjustment. Pass **ref +60** as the first argument. The function subtracts 60 hex, uses the lookup at +24, writes a 32-bit handle and a tag byte to the output. Round-trip through 35638 and release the temporary strong reference with 38742. |
+
+**Hook boundary.** The one call at `141A4DC60` (102774 +70) is on the grab path. Grab Props calls the original 82615, then offers a new local pick only for a matching dynamic prop. A different valid activation handle wins. No change to ViewCaster's shared target, the global activation filter, the input pass (82442), or the base form. Check the call destination and surrounding instructions before installing. Avoid converting all MSTTs. This type also includes traps, effects and ship parts.
+
+**Physics ray.** Drop Overhaul SF's later surface-placement code provides a working reference for the hknp query. In 82620 the engine calls 125018 at +1C1C and 63285 at +1D32. For a closest hit, initialize a zeroed, 16-byte-aligned 0x110-byte pick buffer, use 36866 on its result at +70 and leave the collector at +F0 null. Set the filter hint at +10, query fields at +20, start/delta/inverse at +30/+40/+50, layer mask at +E8 and flags at +100. Honor the skip byte +102. Release the world wrapper stored at +E0 with 156224, including on failure. Use 44831 on interior cell extra data (+50) or the exterior world via 938080.
+
+- The grab routine takes its camera node from `(*936470)+80` and reads translation +B0 and forward +80/+84/+88. Work in scene coordinates. The normal range comes from 915607 (`fActivatePickLength:Interface`, default 2.4 m). At 102774 +17C..+1A4 the game reads the camera state via 937788, adds state +268 if the state ID at +50 is at least 0x14.
+- Hit XYZ is at pick +70, body ID +B8 and collision filter +CC. Use the low 7 bits for the layer. Test the body ID through slot 11 on wrapper +20, get the body through slot 14. ID 125405 tests byte +54 on the body against mask 5. Collision object at body +98, slot 39 returns the owner, owner +10 is the scene node. Pass that node to 63285 to resolve the placed ref.
+- **MSTT layout:** 59718 writes type 2C at +2E, the model component vtable (410414) at +E8 and the data byte at +1C0. The path's BSFixedString is at +F0. The destructible component is at +178 with data at +180. For this build the actual model and data offsets are eight bytes later than the older header comments.
+- The baseline list is 112 exact mesh paths matching 127 Starfield.esm MSTT forms. The default rules exclude 123 vanilla placements with an attached VMAD. A path match also covers mod-added copies. It cannot identify every script or quest alias added by another plugin.
+
+**Field test.** Disable LodgeGrabTest.esm and use a save from before that experiment. In the Lodge basement compare open bin `001518DB`, filing box `001518E4`, ladder `001518D8`, a mug and a wall. Confirm the three bases still show MSTT, a tap does not take them, and a hold moves and releases them. A logged submission only confirms target selection. Verify the actual grab separately.
 
 ## Control map and saved keybindings (2026-12-19)
 
