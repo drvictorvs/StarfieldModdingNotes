@@ -1,0 +1,71 @@
+# Scaleform pipelines, filters and menu art (Starfield 1.16.244, 2026-12-24)
+
+Found while making Hearthlight, an interface theme that edits the game's menu movies. Most of it was read in `Starfield.exe`; the crash causes were matched against crash logs. Each part says what was confirmed in game.
+
+## Any drawing the game has no pipeline for crashes at `+29D1225`
+
+`Starfield.exe+29D1225` is `cmp byte ptr [rbx+8],3` with RBX = 0, inside Scaleform's mesh draw. RBX is the pipeline that was looked up. No match gives null, and the next instruction reads it.
+
+| Address | What |
+|---|---|
+| `+2A435F0` | Called with 0xAB, returns the Scaleform technique and its list of **88 pipeline keys**. Nothing outside that list can be drawn |
+| `+2AC9370` | Fills the lookup table from the list |
+| `+2ACAA70` | Builds the key for a draw and looks it up |
+| `+29D1180` | Takes the pipeline and crashes at `+29D1225` if there is none |
+| `+2AD2670` | Fill type, flags and batch mode to shader number |
+| `+31B3B40` | "Has no tint" test for a colour transform, an exact comparison |
+
+Fill flags: 1 multiply, 2 invert, 4 alpha write, 8 tint (colour transform), 0x10 3D, 0x20 blending.
+
+### What is missing for pictures (bitmap fills)
+
+| | Not masked | Under a mask |
+|---|---|---|
+| 2D, untinted | everything works | **drawn instanced: crash** |
+| 2D, tinted | everything works | everything works |
+| 3D, untinted | everything works | only drawn alone; batched or instanced: crash |
+| 3D, tinted | everything works | crash |
+
+- Scaleform decides on batching and instancing by itself: several equal rows in a list are enough. A list's mask counts too, also for rows a script adds.
+- The tint test is exact, so a colour transform with alpha 255/256 makes a picture "tinted" without a visible change. **Give every added picture in a 2D menu that tint.**
+- 3D is used by the watch and health groups of the HUD, the ship HUD's components, the terminal's arrows and the star map markers. No pictures under masks there; solid shapes are fine.
+- **A bitmap fill inside a sprite with a 9-slice grid (DefineScalingGrid) crashes** at the same address. Solid fills under a grid are fine, so shaded art can be rebuilt as many small solid facets.
+- In a crash log, RBX = 0 at this address means "no pipeline". `[RSP+200]` holds the fill flags, `[RSP+C8]` the number of copies and `[RSP+118]` the index count (30 = a rectangle with soft edges, 54 = nine slices).
+
+In game: the nine-slice, filter and settings menu cases each crashed at this address. That the tint cures the last one hasn't been confirmed in game yet.
+
+### Filters
+
+`+32C84F0` reads a filter's flag byte, `+2AD2220` turns it into an effect number, `+2AC86A0` gives the effect its features or answers -1 (unsupported). An unsupported effect on a clip crashes as above.
+
+- **Work on a clip:** colour matrix (0x200000), blur (0x280000, 0x2A0000), plain outer shadow or glow (0x300000), inner + knockout (0x302800).
+- **Crash:** inner shadow or glow alone, knockout alone, shadow only, every gradient and bevel filter.
+- **Text fields** use another path (`+32D0E50`): the first shadow or glow with a colour is used, the rest of the list and the inner flag are ignored. Nothing crashes, but only one shadow shows.
+- Ruffle and Flash draw all of them, so a good preview outside the game proves nothing.
+
+## Colours
+
+- Many menus colour a clip with "0 x + colour". That paints everything in it flat: shaded art, key caps and also the text's shadow, which then looks like a second copy of the letters. Turn it into a multiplying tint to keep the shading.
+- `MinimalButton.UpdateColor` sets one flat colour on a whole key cap.
+
+## Sizes: the size in the file is often not the size on screen
+
+- Many panels open with an animation. Their first placement is tiny (the ship menu's two cards start at 0.222 x 0.0605 and end at 1.0 x 0.75 and 1.0 x 0.4745), so measure the **largest** step of the timeline.
+- Others start at almost zero height and a script opens them to the sum of their parts: `BSEaze(clip).ExpandClip(...)`, `ExpandClipFromZero` (`ModularPanelObject.OpenBackgroundAnimation`). Examples: `SystemInfoPanel` and `SystemInfoPanelMini`, `OutpostItemCard`, `AreaResourcesCard`. These sizes can only be read from the script or from a screenshot.
+- One shape is often used for panels of very different sizes: in the crafting menus the same rectangle is the side card, the pop-up, the list frame and the whole-screen shade. Fine for a flat colour. A picture needs one copy of the shape per size, or it is stretched.
+- The same goes for shapes borrowed from something else: in `ChargenMenu` the slider's thumb, the row highlight and the face editor's background are one shape.
+- 1 unit is 1.333 pixels at 2560x1440 (the stage is 1920x1080).
+
+## Buttons, sliders, text sizes
+
+- **Two button libraries:** `ButtonClips.gfx` and `ButtonClips.swf`, identical apart from the exporter's tag. The HUD movies are .gfx, the other menus are .swf and import `ButtonClips.swf`. Replace both.
+- Some movies carry their own copy of the key caps: PhotoModeMenu, GenesisTerminalKiosk, SpaceshipHudMenu, ShieldThrottle, WorkshopSharedAssets, ShipHudQuickContainer.
+- `BSSlider` hangs its mouse handlers on `SliderBackground_mc`. Nothing may lie above that clip.
+- `_lrg` movies are the large text versions, with their own character numbers and, in many menus, a different layout.
+
+## Loading screen and title screen
+
+- `LoadingMenu`: `Player_Level_Icon` (`LevelUpIcons.LevelUpIcon`) is put together at run time from three library clips: a patch for the hundreds (`Circle_Blue`, `Diamond_Blue`, ...), one for the tens (`Tens_30_39`) and one for the ones (`Ones_6`). The `_Gray` ones are used when `Initialize` gets true as its second argument. The script asks for `Circle_Purple`, but the clip is called `Cirlce_Purple`.
+- The sign in the corner is `Spinner_mc` in `LoadingMenu` and `SpinnerIcon_mc` in `FaderMenu`. No script moves either.
+- `MainMenu`: the logo in the middle of the title screen is `GameLogo_mc` (`StarfieldLogoAnim_5`). The script only plays its labels `rollOn`, `rollOnShort` and `rollOff`, so its art can be emptied if the clip, its frames and labels stay. Not yet confirmed in game.
+- A picture may be stored in the movie at any size, but the fill matrix has to match it.
