@@ -54,6 +54,7 @@ In game: the nine-slice, filter and settings menu cases each crashed at this add
 - Others start at almost zero height and a script opens them to the sum of their parts: `BSEaze(clip).ExpandClip(...)`, `ExpandClipFromZero` (`ModularPanelObject.OpenBackgroundAnimation`). Examples: `SystemInfoPanel` and `SystemInfoPanelMini`, `OutpostItemCard`, `AreaResourcesCard`. These sizes can only be read from the script or from a screenshot.
 - One shape is often used for panels of very different sizes: in the crafting menus the same rectangle is the side card, the pop-up, the list frame and the whole-screen shade. Fine for a flat colour. A picture needs one copy of the shape per size, or it is stretched.
 - The same goes for shapes borrowed from something else: in `ChargenMenu` the slider's thumb, the row highlight and the face editor's background are one shape.
+- `InvItemCard` and `FanfareMenu`: the small item cards (frames `MiscDescription`, `Misc` and `Medicine`) reuse the weapon card's background, about 300 units tall, squashed to as little as 0.223 of its height. A flat colour hides that. A framed picture gets a crushed frame, so give each of these frames its own shape.
 - 1 unit is 1.333 pixels at 2560x1440 (the stage is 1920x1080).
 
 ## Buttons, sliders, text sizes
@@ -63,9 +64,32 @@ In game: the nine-slice, filter and settings menu cases each crashed at this add
 - `BSSlider` hangs its mouse handlers on `SliderBackground_mc`. Nothing may lie above that clip.
 - `_lrg` movies are the large text versions, with their own character numbers and, in many menus, a different layout.
 
+## Open container panel on the HUD
+
+- On foot it is in `HudRolloverActivationWidget.gfx`, in the ship in `ShipHudQuickContainer`. The line to the object is drawn by script in `HudRolloverWidget` and `HudMenu`.
+- A row (`QuickContainerListEntry`) has ten one-frame labels: `Normal`, `Rare`, `Epic`, `Legendary` and `Exotic`, each with a `Selected` twin. `InventoryItemUtils.GetFrameLabelFromRarity` picks the name.
+- The widget's own copy of that class stops on every frame, `HudMenu`'s copy doesn't. A player that keeps the first definition it loads shows rows running through all the rarities if `HudMenu` comes first.
+- StarUI HUD keeps its rows on the first frame and colours them by script, so art per rarity needs a clip of its own that the script switches.
+
 ## Loading screen and title screen
 
 - `LoadingMenu`: `Player_Level_Icon` (`LevelUpIcons.LevelUpIcon`) is put together at run time from three library clips: a patch for the hundreds (`Circle_Blue`, `Diamond_Blue`, ...), one for the tens (`Tens_30_39`) and one for the ones (`Ones_6`). The `_Gray` ones are used when `Initialize` gets true as its second argument. The script asks for `Circle_Purple`, but the clip is called `Cirlce_Purple`.
 - The sign in the corner is `Spinner_mc` in `LoadingMenu` and `SpinnerIcon_mc` in `FaderMenu`. No script moves either.
 - `MainMenu`: the logo in the middle of the title screen is `GameLogo_mc` (`StarfieldLogoAnim_5`). The script only plays its labels `rollOn`, `rollOnShort` and `rollOff`, so its art can be emptied if the clip, its frames and labels stay. Not yet confirmed in game.
 - A picture may be stored in the movie at any size, but the fill matrix has to match it.
+
+## Running a menu outside the game
+
+Whole menus run in the Ruffle player with their own scripts, which shows layout, rarity colours and script-drawn parts without starting the game. It proves nothing about pipelines and filters (see above). What it took:
+
+- **Data:** menus ask `BSUIDataManager.GetDataFromClient(name)` for a `UIDataFromClient`. Fill the object from JSON and call `SetReady` a moment later. The names and fields can be read in the scripts (`PlayerFrequentData`, `WeaponData`, `HUDRolloverActivationData`, ...).
+- `scaleform.gfx.Extensions.visibleRect` must return a rectangle, 0 0 1920 1080.
+- A .gfx file has no FileAttributes tag. Without one the player takes the movie for ActionScript 2, so add it with the ActionScript 3 flag.
+- The game accepts classes defined before their base class, the same class in several movies, listeners that take fewer arguments than they get, and new properties on sealed classes. Ruffle needs classes in order, one definition of each, the "needs arguments" flag on methods, and dynamic classes.
+- Imported clips (`ImportAssets2`) are best merged into one movie, and the text keys (`$...`) replaced from `translate_en.txt`.
+
+## Mod installers (FOMOD) for interface files
+
+- Starfield has loose menus, not plugins, so an installer can only recognise another mod by a file such as `SFSE\Plugins\Name.dll`. In Mod Organizer 2 a `fileDependency` on anything but a plugin counts as missing unless the FOMOD installer's `use_any_file` setting is on. Vortex checks any file. Use "Optional" as the default type and "Recommended" when the file is found, and say in the text which mod is needed.
+- Mod Organizer 2 shows `fomod/screenshot.png` as the installer's picture.
+- `pyfomod` contains the format's schema (`fomod.xsd`), good for checking `ModuleConfig.xml` before a release.
