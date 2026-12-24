@@ -307,7 +307,7 @@ For Grab Props SF 0.1.0 on Steam 1.16.244.0. **In game:** the earlier LodgeGrabT
 
 ### Grab Props SF 0.3.0: more props, mesh physics and add-on indices (2026-12-24)
 
-**Status.** Offline only: full scan of the installed plugins and mesh archives, simulated host, independent read of the built ESM. No game code IDs changed from 0.2.0. In-game behavior of the new props is not confirmed yet.
+**Status.** Source, item table and scan tools: [GrabPropsSF](https://github.com/drvictorvs/GrabPropsSF). Offline only: full scan of the installed plugins and mesh archives, simulated host, checks of the built ESM. No game code IDs changed from 0.2.0. In-game behavior of the new props is not confirmed yet.
 
 **Which MSTT can be a loose item.** The catalog has 254 of the 1,771 MSTT in Starfield.esm, plus 27 from Shattered Space and SFBGS050. All of them pass these checks:
 
