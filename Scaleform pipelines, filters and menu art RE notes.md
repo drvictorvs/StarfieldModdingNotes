@@ -47,6 +47,20 @@ In game: the nine-slice, filter and settings menu cases each crashed at this add
 
 - Many menus colour a clip with "0 x + colour". That paints everything in it flat: shaded art, key caps and also the text's shadow, which then looks like a second copy of the letters. Turn it into a multiplying tint to keep the shading.
 - `MinimalButton.UpdateColor` sets one flat colour on a whole key cap.
+- **Recolouring a picture without flattening it:** keep the multiplier at 256 and add (wanted colour minus the picture's average colour). For something darker than the picture, lower the multiplier instead: a large negative shift gives a colour cast. One white picture of a material can serve many colours that way.
+- **A replaced shape lives on in later frames.** A placement without a character number changes the one already there, so if one state gets new art, the states after it show that art too until a frame names a character. Give states that should stay as they are their own shape and colour back.
+- **Look at the end of an animation, not only at its first frame.** `MiniCategoryListButton` (`ResearchMenu`) rests in `5f6e70` at first and in `414649` after the pointer has been over it once. Find such pieces by clip and opacity rather than by colour.
+- A shape can be used under a script's or a parent's tint in one movie and without it in another. The data rows of the planet cards are the same clip as the ship HUD's, which tints them.
+
+### Flat pieces that are more than a background
+
+- `MissionBoard`: `RegisteredOverlay` is a grey veil (`323232`, up to half opaque) that lies over the row of a mission you already have. Opaque art there hides the row.
+- `DialogueMenu`, `ShipDialogueMenu`: the background of a persuasion row is three rectangles with gaps, and the white `Border_mc` behind shows through as the line between the chance and the words. One picture over the whole row covers that line.
+- `SkillsMenu`: the tiers are one clip, `RowBG`, tinted by the transforms in `SkillTab`. The inspect pop-up is one shape with four fields in it (head, two columns, foot), not one panel.
+- `DrugsCraftingMenu`: in the normal version the pop-up's title bar is a shape of its own (`686a6e`), in the large text version it is the shared light one (`b7b7b7`). Rules that go by colour have to be checked in both files.
+- The recipe cost panels (benches, recipes, workshop and resource pages) are opened by their timeline from almost no height, so size their art for the last frame.
+- `CreateButton` (benches, recipes, workshop page) flashes in opaque white for a few frames when it is pressed. That is a separate shape on top, at first with opacity 0.
+- `StatusMenu` and `DataMenu` have their own copies of the level patches that `LevelUpIcon` puts together.
 
 ## Sizes: the size in the file is often not the size on screen
 
