@@ -1,4 +1,4 @@
-# Scaleform pipelines, filters and menu art (Starfield 1.16.244, 2026-12-24)
+# Scaleform pipelines, filters and menu art (Starfield 1.16.244, 2026-12-25)
 
 Found while making [Hearthlight](https://github.com/drvictorvs/HearthlightSF), an interface theme that edits the game's menu movies. The scripts named here are in its repository: `menus/safe.py` adds the tint, `menus/drawcheck.py` tests every picture against the game's list, `bench/` runs menus outside the game. Most of it was read in `Starfield.exe`; the crash causes were matched against crash logs. Each part says what was confirmed in game.
 
@@ -64,6 +64,17 @@ In game: the nine-slice, filter and settings menu cases each crashed at this add
 - `BSSlider` hangs its mouse handlers on `SliderBackground_mc`. Nothing may lie above that clip.
 - `_lrg` movies are the large text versions, with their own character numbers and, in many menus, a different layout.
 
+## Lists: the height of a row
+
+- `BSScrollingContainer` puts each row under the one before it: `clipHeight`, which is the height of the row's `Border_mc`, plus the list's `VerticalSpacing`. It stops when the height of the list's own `Border_mc` is used up. `Border_mc` is also the row's hit area. So a list gets lower rows, and shows more of them, by changing matrices on the row's timeline only. The row count, scrolling, the mouse and expanding follow by themselves.
+- Clips taller than the row spill into its neighbours, so scale the trackers, icons and spacers too. Most are placed again in the frames for the selected state: change every placement, not just the first.
+- `MissionMenu`: `MissionsListEntry` has the frames `Mission`, `Objective` and `Divider` with their own `Border_mc` scale (60.5, 48.4 and 48.4 units, 3 between rows, list 656 high; large text 70.6 for missions, list 767 high). The script cuts names at 67 characters (large text 46) and objectives at 62 (56).
+- `ShipCrewMenu`: `CrewListEntry` is 115 units high in a list of 716. In large text, somebody with more than two skills gets the frames `double_selected` and `double_unselected`, twice as high. The script sets `Border_mc.height` from `BG1_mc.height`, and centres name plus assignment type in the height that `BG1_mc` had when the row was made. It uses the height of the text *fields*, not of the text, so the size of the fields decides where the type stands.
+- `CrewListEntry` calls `TextFieldEx.setVerticalAutoSize` with `TEXTAUTOSZ_FIT`, a constant meant for `setTextAutoSize`. It seems to do nothing. For names that have to fit on one line, make it `setTextAutoSize` with `TEXTAUTOSZ_SHRINK`, as `TabTextButton` does.
+- Skill patches are loaded at their own size, about 75 units high, so scale the clip that holds them.
+
+(Row heights: read in the scripts and tried outside the game, not yet confirmed in game.)
+
 ## Open container panel on the HUD
 
 - On foot it is in `HudRolloverActivationWidget.gfx`, in the ship in `ShipHudQuickContainer`. The line to the object is drawn by script in `HudRolloverWidget` and `HudMenu`.
@@ -86,6 +97,7 @@ Whole menus run in the Ruffle player with their own scripts, which shows layout,
 - `scaleform.gfx.Extensions.visibleRect` must return a rectangle, 0 0 1920 1080.
 - A .gfx file has no FileAttributes tag. Without one the player takes the movie for ActionScript 2, so add it with the ActionScript 3 flag.
 - The game accepts classes defined before their base class, the same class in several movies, listeners that take fewer arguments than they get, and new properties on sealed classes. Ruffle needs classes in order, one definition of each, the "needs arguments" flag on methods, and dynamic classes.
+- The game finds frame labels regardless of case: `TabTextButton` asks for `Selected`, the frame is called `selected`. Ruffle doesn't, so rename such labels in the copy you test.
 - Imported clips (`ImportAssets2`) are best merged into one movie, and the text keys (`$...`) replaced from `translate_en.txt`.
 
 ## Mod installers (FOMOD) for interface files
