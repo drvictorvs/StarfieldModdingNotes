@@ -334,6 +334,29 @@ For Grab Props SF 0.1.0 on Steam 1.16.244.0. **In game:** the earlier LodgeGrabT
 
 **Static records and making a fixed mesh movable (not tested in game yet).** `BGSMovableStatic` derives from `TESObjectSTAT`: STAT has primary vtable 411800, `BGSModelMaterialSwap` 411796 at +E8 (path string +F0) and form type 0x29 (written by the constructor, 61490), and no destructible component. Fixed bodies differ from movable ones in motion type (0), layer (1), motion properties (index 0xFFFF), mass data (none) and body flags (0 against 138), and most use `hknpCompressedMeshShape` or `hknpLodShape`, which can't be dynamic. The game's plainest movable body is a 15-item tagfile around one `hknpBoxShape` (for example `packagedfood_carrot.nif`). Only its numbers depend on the prop: with outer size s, radius r = 0.00866 and center c, the hull is s/2 - r, volume is the outer box, inertia per kg is 1.5 times the solid box, `maxAllowedPenetration` is 0.33 times the smallest half size, and the compressed mass properties assume 1000 kg per cubic meter. This reproduces all 24 such boxes in the game to rounding. In the NIF, movable props have `BSXFlags` 66 (fixed: 2) and usually the collision object on the root node.
 
+### Containers: contents, the quick-look panel and dragging (2026-12-24)
+
+Read in the executable for Grab Props SF. **Not tested in game yet.**
+
+| ID | Address or offset | What |
+|---|---|---|
+| 61316 | `140A84060`, +F1 / +11E / +24B | CONT constructor. Primary vtable **411665**, form type **0x24**, `TESContainer` at +E8 (411660), name at +100, model component at **+110** (vtable 411656, path string +118), open/close form at +150 |
+| 63152 / 63153 | REFR slots 0x780 / 0x788 | Create / delete the ref's `BGSInventoryList` (vtable 400511). Pointer at **ref +A0**, read-write lock at +A8. Null until something needs it; readers build a temporary list from the base's container component (63149, 63734) |
+| - | `BGSInventoryList` | Items: `BSTArray` at +28 (size +28, data +30, stride 0x28). An entry's stacks: `BSTArray` at +10 |
+| 63187 | REFR slot 0xD8 (load) | Change flag 0x80: reads the base form first and sets it (slot 0x7B8). Flag 0x20 or 0x8000000: creates the inventory **whatever the base type is** and loads it. 63388 afterwards skips refs whose base has no container component |
+| 63380 | `140B47920` | `ActivateRef`. Calls the base's vtable slot **0x2A0** at +D44 with `{ref, activator, object, count, flag}` |
+| 61029 / 61326 | slot 0x2A0 | Activate for items (calls the actor's slot 0xAD0, pick up) / for containers (opens the menu through 113663) |
+| 102688 / 102689 | `141A36560` / `141A368A0` | Player: activate what the crosshair has / activate a given ref (`Actor*`, `NiPointer<REFR>*`) |
+| 436935 | `144C5C348` | vtable of `HUDRolloverActivationQuickContainerListener`. Slot 0x40 (86556) fills a button, slot 0x48 (86557) handles a press. Ref handle at +48, container handle at +70 |
+| 64118 | `140B994D0` | `BSTEventSource<TESContainerChangedEvent>*()` -> 838299 (vtable 413803). Event: from +0, to +4, base +8, count +C (form IDs, `i32`), **ref form ID +10** (set when an item is dropped into the world), reason +20 |
+| 64151 | `140B9A340` | `BSTEventSource<TESObjectLoadedEvent>*()` -> 838433. Only sent for refs that pass 63310 (a flag on the ref or base, or certain extra data), so not for ordinary items |
+| 116856 -> 100547 | | Papyrus `IsSneaking` native and the function it calls |
+
+- **The quick-look panel has two buttons.** 0 is Take (or Steal) and takes what is listed; 1 is Transfer and opens the full menu directly, without `ActivateRef`. Take is switched off when the container is empty. Button data values: enabled at +60, visible at +A0, each `{vtable, owner, ..., value at +18}`; after changing one, call its slot 0x48 with `true`.
+- **Dragging has no check on form type.** 102774 needs an activation target with a loose body that weighs less than `fGrabMaxWeightWalking` (default 100; `fGrabMaxWeightRunning` 50). Its own ray (125119) only hits cloth, so an MSTT or STAT is never a target. `XenofreshContainer01` (0003EC4D) is a vanilla container with a loose 40 kg body.
+- **A plain mesh works as a container record.** `SFTER_Loot_Space_MG02_Logs_TerranArmada_01` (SFBGS050) uses `DeskStandard01.nif` with no animation component: `EDID OBND ODTY FULL MODL FLLD COCT CNTO DATA NTRM STOP WED0 WED1`. `NTRM` is 0038D14B on most containers.
+- **Approach under test:** a STAT is switched to a CONT before the cell attaches. For an empty crate, slot 0x40 turns Take back on and slot 0x48 switches the base to a MISC and calls 102689, so the game's own pick-up runs. On the inventory event for a drop, the new ref's base goes back to the CONT and change flag 0x80 is set.
+
 ## Control map and saved keybindings (2026-12-19)
 
 Checked in the installed `Starfield.exe` with `versionlib-1-16-244-0.bin`. It agrees with OSF's CommonLibSF fork, `docs/control-map.md`.

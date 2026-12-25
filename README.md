@@ -2,7 +2,7 @@
 
 Reverse-engineering notes for Starfield 1.16.244.0, written while making SFSE plugins and an [interface theme](https://github.com/drvictorvs/HearthlightSF). IDs are Address Library IDs from `versionlib-1-16-244-0.bin`; they don't carry over to other game versions unless checked.
 
-- [Starfield 1.16.244 RE notes](Starfield%201.16.244%20RE%20notes.md): method, locks, worn items, editor IDs, highlighting, dialogue camera, input, moving objects, loose props and mesh physics, keybindings
+- [Starfield 1.16.244 RE notes](Starfield%201.16.244%20RE%20notes.md): method, locks, worn items, editor IDs, highlighting, dialogue camera, input, moving objects, loose props and mesh physics, containers, keybindings
 - [Pilot seat camera and free look](Pilot%20seat%20camera%20and%20free%20look%20RE%20notes.md): cockpit view limits, free look, ship steering input
 - [Companions, pathing and airlocks](Companions%20pathing%20and%20airlocks%20RE%20notes.md): AI step, path requests, followers, airlock and elevator links
 - [Menus: per-frame call and Scaleform threads](Menu%20per-frame%20call%20and%20Scaleform%20threads%20RE%20notes.md): where it's safe to touch a menu's movie
