@@ -334,7 +334,7 @@ For Grab Props SF 0.1.0 on Steam 1.16.244.0. **In game:** the earlier LodgeGrabT
 
 **Static records and making a fixed mesh movable (works in game for 12 kinds of object in the Lodge).** `BGSMovableStatic` derives from `TESObjectSTAT`: STAT has primary vtable 411800, `BGSModelMaterialSwap` 411796 at +E8 (path string +F0) and form type 0x29 (written by the constructor, 61490), and no destructible component. Fixed bodies differ from movable ones in motion type (0), layer (1), motion properties (index 0xFFFF), mass data (none) and body flags (0 against 138), and most use `hknpCompressedMeshShape` or `hknpLodShape`, which can't be dynamic. The game's plainest movable body is a 15-item tagfile around one `hknpBoxShape` (for example `packagedfood_carrot.nif`). Only its numbers depend on the prop: with outer size s, radius r = 0.00866 and center c, the hull is s/2 - r, volume is the outer box, inertia per kg is 1.5 times the solid box, `maxAllowedPenetration` is 0.33 times the smallest half size, and the compressed mass properties assume 1000 kg per cubic meter. This reproduces all 24 such boxes in the game to rounding. In the NIF, movable props have `BSXFlags` 66 (fixed: 2) and usually the collision object on the root node.
 
-**Statics on a larger scale (2026-12-24).** Findings from picking 398 kinds for Grab Statics SF:
+**Statics on a larger scale (2026-12-24).** Findings from picking 398 kinds for Grab Props SF 0.4.0:
 
 - Of the 363 fixed meshes, about half use a convex, box or compound shape, and the rest a triangle mesh (`hknpCompressedMeshShape`, alone or inside `hknpLodShape`).
 - 36 have a loose twin in the game with the same bounds, mostly `*_static.nif` beside a havok version, or `sfbgs001_*` in `setdressing\dlc001\oracle\floatingobjects`. The twin's whole `bhkPhysicsSystem` block can be copied when its collision object is on a node without a transform.
@@ -344,7 +344,7 @@ For Grab Props SF 0.1.0 on Steam 1.16.244.0. **In game:** the earlier LodgeGrabT
 
 ### Containers: contents, the quick-look panel and dragging (2026-12-24)
 
-Read in the executable for Grab Props SF. **Not tested in game yet.**
+Read in the executable for Grab Props SF. Taking empty crates through the panel works in game (nine crates in the Lodge). Turning a dropped crate back into a container, and its contents after a reload, are not tested yet.
 
 | ID | Address or offset | What |
 |---|---|---|
@@ -363,7 +363,7 @@ Read in the executable for Grab Props SF. **Not tested in game yet.**
 - **The quick-look panel has two buttons.** 0 is Take (or Steal) and takes what is listed; 1 is Transfer and opens the full menu directly, without `ActivateRef`. Take is switched off when the container is empty. Button data values: enabled at +60, visible at +A0, each `{vtable, owner, ..., value at +18}`; after changing one, call its slot 0x48 with `true`.
 - **Dragging has no check on form type.** 102774 needs an activation target with a loose body that weighs less than `fGrabMaxWeightWalking` (default 100; `fGrabMaxWeightRunning` 50). Its own ray (125119) only hits cloth, so an MSTT or STAT is never a target. `XenofreshContainer01` (0003EC4D) is a vanilla container with a loose 40 kg body.
 - **A plain mesh works as a container record.** `SFTER_Loot_Space_MG02_Logs_TerranArmada_01` (SFBGS050) uses `DeskStandard01.nif` with no animation component: `EDID OBND ODTY FULL MODL FLLD COCT CNTO DATA NTRM STOP WED0 WED1`. `NTRM` is 0038D14B on most containers.
-- **Approach under test:** a STAT is switched to a CONT before the cell attaches. For an empty crate, slot 0x40 turns Take back on and slot 0x48 switches the base to a MISC and calls 102689, so the game's own pick-up runs. On the inventory event for a drop, the new ref's base goes back to the CONT and change flag 0x80 is set.
+- **Approach used by Grab Props SF 0.4.0:** a STAT is switched to a CONT before the cell attaches. For an empty crate, slot 0x40 turns Take back on and slot 0x48 switches the base to a MISC and calls 102689, so the game's own pick-up runs. On the inventory event for a drop, the new ref's base goes back to the CONT and change flag 0x80 is set.
 
 ## Control map and saved keybindings (2026-12-19)
 
