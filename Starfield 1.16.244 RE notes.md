@@ -342,6 +342,13 @@ For Grab Props SF 0.1.0 on Steam 1.16.244.0. **In game:** the earlier LodgeGrabT
 - Assembled objects are separate statics that overlap: flood lamp heads on tripods, mech parts, skeleton parts, trash inside `*_Empty` cans, plants in `*_Empty` pots. Making them loose one by one would push them apart.
 - References defined by the medium plugin SFBGS003.esm have top byte `FD` in its own file, not the number of its masters.
 
+**Turning a frame with loose drawers into one body (2026-12-25, not tested in game yet).** `IH_*` carts are MSTT with a fixed body for the frame (motion type 0, layer 1) and a loose body per drawer, joined by `hkpPrismaticConstraintData`.
+
+- When the frame's shape is a `hknpCompoundShape` of convex parts, it can move as it is. A triangle mesh can't.
+- Mass distribution of a loose compound: center, volume and inertia of a box around the shape's AABB, inertia times 1.5, axes identity. It fits all 343 loose compound bodies in the scanned meshes. The parts' own mass properties are not added up.
+- Tagfile: an array takes its length from its `ITEM` entry, so keeping one body means pointing that entry at one 192-byte record with count 1. `PTCH` lists every offset that holds an item index, grouped by type, and never lists null pointers. An emptied array or pointer is 0 and must leave `PTCH`. Items that nothing refers to have to go, and the rest be renumbered (`DATA` itself can keep the gaps). The section sizes of `ITEM`, `PTCH`, `INDX` and `TAG0` follow.
+- A drawer's body record already has the flags (138), layer and mass distribution pointer of a loose body, so it is easier to give it the frame's shape than to change the fixed record.
+
 ### Containers: contents, the quick-look panel and dragging (2026-12-24)
 
 Read in the executable for Grab Props SF. Taking empty crates through the panel works in game (nine crates in the Lodge). Turning a dropped crate back into a container, and its contents after a reload, are not tested yet.
