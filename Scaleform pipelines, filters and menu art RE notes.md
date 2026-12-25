@@ -1,6 +1,6 @@
 # Scaleform pipelines, filters and menu art (Starfield 1.16.244, 2026-12-25)
 
-Found while making [Hearthlight](https://github.com/drvictorvs/HearthlightSF), an interface theme that edits the game's menu movies. The scripts named here are in its repository: `menus/safe.py` adds the tint, `menus/drawcheck.py` tests every picture against the game's list, `bench/` runs menus outside the game. Most of it was read in `Starfield.exe`; the crash causes were matched against crash logs. Each part says what was confirmed in game.
+Found while making [Hearthlight](https://github.com/drvictorvs/HearthlightSF), an interface theme that edits the game's menu movies. The scripts named here are in its repository: `menus/safe.py` adds the tint, `menus/drawcheck.py` tests every picture against the game's list, `menus/touching.py` measures the room around every text, `bench/` runs menus outside the game. Most of it was read in `Starfield.exe`; the crash causes were matched against crash logs. Each part says what was confirmed in game.
 
 ## Any drawing the game has no pipeline for crashes at `+29D1225`
 
@@ -74,6 +74,18 @@ In game: the nine-slice, filter and settings menu cases each crashed at this add
 - Skill patches are loaded at their own size, about 75 units high, so scale the clip that holds them.
 
 (Row heights: read in the scripts and tried outside the game, not yet confirmed in game.)
+
+## Text and the edges around it
+
+- Where letters stand: the text starts 2 units (the gutter) inside the field. The interface fonts have an ascent of 0.8 and a descent of 0.15 of the size, and capitals are 0.67 high. So the first line's base is at field top + 2 + 0.8 x size, and a line without extra leading is 0.95 x size high.
+- Many texts start only 8 to 10 units from the edge of their panel. Fine for the game's flat rectangles, but a drawn frame has to stay thinner than that, 4 units or so.
+- In the outpost card (`OutpostItemCard`, 333 units wide) the values on the right end 6 to 7 units from the edge.
+- **Keep the scale of a shape you replace.** In `InvItemCard` the list of mods lies on `BGMods_mc`, whose shape is itself scaled (0.72 x 0.218 in the large text version, 1 x 0.25 in the normal one) inside a clip scaled 1.389. A new shape placed at 1 x 1 is drawn 694 units wide instead of 500. In the normal version nothing shows, because the script sets the height anyway.
+- The watch (`PlayerHUDComponents`): the place name runs along a circle in the ring around the compass, and the pages with planet data and environment alerts are plain text over the dial. Rings or marks on the dial run through those words. A plain dial behind the pages that fades with them solves it.
+- `StatusMenu`: normal and large text use the same page, but the two lists stand elsewhere in each. A page picture with frames needs one version for each.
+- `ShipCrewMenu` has a striped strip under its page title, on the left. It is drawn over the page's edge, so a frame has to start to the right of it.
+
+(Read in the files and tried outside the game, not yet confirmed in game.)
 
 ## Open container panel on the HUD
 
