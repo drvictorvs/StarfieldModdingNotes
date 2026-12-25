@@ -107,6 +107,9 @@ In game: the nine-slice, filter and settings menu cases each crashed at this add
 - A row (`QuickContainerListEntry`) has ten one-frame labels: `Normal`, `Rare`, `Epic`, `Legendary` and `Exotic`, each with a `Selected` twin. `InventoryItemUtils.GetFrameLabelFromRarity` picks the name.
 - The widget's own copy of that class stops on every frame, `HudMenu`'s copy doesn't. A player that keeps the first definition it loads shows rows running through all the rarities if `HudMenu` comes first.
 - StarUI HUD keeps its rows on the first frame and colours them by script, so art per rarity needs a clip of its own that the script switches.
+- StarUI HUD's list has no fixed height. `LootList.updateDimensionAndMode` sets it to the number of items x 36.5 units, at least 1 and at most `iHeight` (390), and `setDimension` draws the plain box from 14 units above the list to 5 below it, under a 30 unit name bar. **An empty container gives a height of 1**, so art scaled to the list is pressed flat there, name bar included. Cut the art to length and never scale it: one clip with a frame for every 2 units of height works, and raising the minimum to 14 leaves an empty container a shallow tray. (The squashed box was seen in game; the cure was only tried outside it.)
+- The container's name is `title_tf` in StarUI's header clip, 18 units from the box's left edge. StarUI Injector SF puts its icon to the left of the first letter, about 22 units, so with a drawn rim the name has to start at 34 or so.
+- StarUI places the button hints from the box's bounds (right end - 5, bottom + 25), so they follow if `setDimension` draws a taller box.
 
 ## Loading screen and title screen
 
