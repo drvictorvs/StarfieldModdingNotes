@@ -1,4 +1,4 @@
-# Scaleform pipelines, filters and menu art (Starfield 1.16.244, 2026-12-25)
+# Scaleform pipelines, filters and menu art (Starfield 1.16.244, 2026-12-26)
 
 Found while making [Hearthlight](https://github.com/drvictorvs/HearthlightSF), an interface theme that edits the game's menu movies. The scripts named here are in its repository: `menus/safe.py` adds the tint, `menus/drawcheck.py` tests every picture against the game's list, `menus/touching.py` measures the room around every text, `bench/` runs menus outside the game. Most of it was read in `Starfield.exe`; the crash causes were matched against crash logs. Each part says what was confirmed in game.
 
@@ -115,6 +115,26 @@ StarUI multiplies parts of a menu by its configured colour divided by the colour
 - Skill patches are loaded at their own size, about 75 units high, so scale the clip that holds them.
 
 (Row heights: read in the scripts and tried outside the game, not yet confirmed in game.)
+
+## Menus drawn by script
+
+Some mods build a whole menu with `new Sprite()` and `graphics.drawRoundRect`, so the file holds no clip to give new art to. Skill Menu UI Overhaul (LX6R) is one. What worked:
+
+- **Bring a class of your own.** A second `DoABC` tag with your classes goes after the menu's own, its art clips are linked to classes in the `SymbolClass` tag, and the menu's methods get one call after each part they draw. `InvMenuFix.swf` (StarUI Inventory) runs in the game with 33 `DoABC` tags. The Flex compiler (`mxmlc`, npm package `flex-sdk`, with `playerglobal.swc`) makes that tag, and JPEXS puts the calls in as P-code.
+- **A sprite's own drawing lies under all its children.** Art added as a child covers lines and marks that the script draws in the same sprite. Give the script a `Shape` above the art and let it draw there.
+- **Keep the mouse area.** The flat rectangle is also what catches the mouse. When it goes, draw it again with `beginFill(0, 0.001)`, and set `mouseEnabled` and `mouseChildren` of the art to false.
+- Reuse the piece of art by name (`getChildByName`) when a part is drawn again. Parts are redrawn on every hover.
+- A framed picture for boxes of any size: nine shapes that show parts of the same bitmap, where the corners keep their size and the middle parts are scaled. Let them overlap by half a unit, or hairlines show.
+- Colours that a script keeps as whole numbers sit in the constant pool of the `DoABC` tag. Changing one there changes every place that uses it, so first check that none of them is a mask such as `& 0xFFFFFF`.
+- Skill badges: `skillpatches.swf` holds `PatchClip`, and each menu has the script class for it. `SkillHighlight_mc` is the outline under the pointer, `Highlight_mc` (labels `Start` and `Stop`) the glow of a skill that can be ranked up, both blue, and `SkillNameplate_mc` the grey plate with the name. A `ColorTransform` set in the class's constructor recolours them without touching the library.
+
+(Tried outside the game, except where it says so.)
+
+## A mod's menu file and the game's current one
+
+- A replaced menu file is a copy of the game's file as it was then. If the mod is older than the last game update, the update's changes are missing. `hudmessagesmenu.gfx` of Enhanced Subtitles 1.2.1 (2024) has no icons for the Terran Armada and for factions from Creations, and looks for a House Va'ruun label with a curly apostrophe, which the current file spells `HouseVaruun`.
+- To see what a mod really changed, export both files as XML with JPEXS and renumber the characters first. One added clip shifts all later numbers, and a plain comparison then shows nearly every tag as different.
+- Enhanced Subtitles (Seb263) keeps its work in a movie of its own, `enhanced_subtitles.swf`. The HUD file only needs two things to use it, on any version of the game's file: an `ImportAssets2` tag for that movie with no names in it, and the class name `HudDialogue` in place of the character in the `PlaceObject3` tag of `BottomCenterGroup_mc`, at (916.5, 1009) instead of (960, 1009).
 
 ## Text and the edges around it
 
