@@ -52,6 +52,13 @@ In game: the nine-slice, filter and settings menu cases each crashed at this add
 - **Look at the end of an animation, not only at its first frame.** `MiniCategoryListButton` (`ResearchMenu`) rests in `5f6e70` at first and in `414649` after the pointer has been over it once. Find such pieces by clip and opacity rather than by colour.
 - A shape can be used under a script's or a parent's tint in one movie and without it in another. The data rows of the planet cards are the same clip as the ship HUD's, which tints them.
 
+### Light pages turned dark
+
+- `ResearchMenu`, `MissionBoard`, `GenesisTerminalMenu`, `GenesisTerminalKiosk_AssetLibrary`, `TerminalAssetLibrary`, `DataSlateMenu` and `CharGenMenu` are dark ink on a light ground. A darker ground alone makes most of their text disappear: letters get their colour from the text field, from a transform on any clip above it, or from a number in a script. Draw every clip in every state, measure each letter and line against what lies under it, and change the colour where it is set.
+- `ResearchMenu` and `CharGenMenu` keep ink colours in their scripts (4343626 and 2308933).
+- Faction signs and research icons come from other movies (`Factions`, `ResearchIcons`) and are coloured at their placement, so a check of the movie alone misses them.
+- The large text movies use a few other fills than the normal ones: `EDEDED` for the panels of the Crimson Fleet's mission board, `FFE7BD` for the column heads of the research lists.
+
 ### Flat pieces that are more than a background
 
 - `MissionBoard`: `RegisteredOverlay` is a grey veil (`323232`, up to half opaque) that lies over the row of a mission you already have. Opaque art there hides the row.
@@ -61,6 +68,26 @@ In game: the nine-slice, filter and settings menu cases each crashed at this add
 - The recipe cost panels (benches, recipes, workshop and resource pages) are opened by their timeline from almost no height, so size their art for the last frame.
 - `CreateButton` (benches, recipes, workshop page) flashes in opaque white for a few frames when it is pressed. That is a separate shape on top, at first with opacity 0.
 - `StatusMenu` and `DataMenu` have their own copies of the level patches that `LevelUpIcon` puts together.
+
+## Changing the art of one state: keep the child
+
+A clip in a menu often holds one child through all its frames and only colours it (`selected`, `unselected`, `disabled`). To give one state a picture of its own, the obvious edit is to place another character at the same depth in that frame. **To the game that is a new child**, and it breaks scripts:
+
+- Whatever a script did to the old child is lost: its size, `visible = false`, listeners, text. For a moment the child's name also leads nowhere, so `Border_mc.width` throws.
+- *Outpost and ship decoration with StarUI Outpost:* going to the frame `unselectedDisabled` left `Border_mc` empty, `BSScrollingContainer.Update` stopped after the first row and the list kept a height of 0. On screen: one dimmed entry per category, at the bottom. (Seen in game.)
+- *Workbenches with StarUI Workbench:* its rows hide the game's own plates once, with `getChildAt(0)` and `getChildAt(1)`, and are half as high. The new plates came back at each selection and covered two rows. So children without a name count too when a script goes by position. (Seen in game.)
+- *The game's own menus:* the research laboratory's category buttons set `ButtonBackground_mc.ButtonBackgroundResizable_mc.width` once, so a press animation made of several characters loses the size.
+
+What works: put the one child back in every frame, showing the lightest of the pictures, and get the other states from a colour transform on its placement. Or put all pictures inside the child as frames of its own. To check an edited movie, compare for every clip and depth the frames in which a new character is placed with those in the original file.
+
+Ruffle doesn't show the fault: it keeps the old child unless both characters are plain shapes, so the picture of the first state may stay on screen. For tests, rewrite each such placement as `RemoveObject2` plus a full `PlaceObject2` or `3` with the matrix, colour, ratio and name carried over. Then it behaves like the game, fault included.
+
+### StarUI and colours
+
+StarUI multiplies parts of a menu by its configured colour divided by the colour it takes for the game's own. On painted art that changes the hue of wood and brass.
+
+- StarUI Outpost: `201, 181, 97` as the `sColor` of a section means unchanged. The lists of the build menu follow `sDefaultColorBuild` and `sDefaultColorInspect` instead.
+- StarUI Workbench: a bench is left alone if `s...BenchColor` equals the list colour in `BenchConfig.getVanillaBenchColorWeapons` (weapons 179, 85, 44; spacesuits 149, 153, 123; industrial 37, 164, 186; food 64, 144, 86; pharmacy 183, 183, 183). That colour also goes into its text, so for other text on unchanged art the constants have to be changed in the script. `sPanelBackgroundColor` fills the panels with one flat colour.
 
 ## Sizes: the size in the file is often not the size on screen
 
