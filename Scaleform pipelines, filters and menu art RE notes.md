@@ -124,6 +124,7 @@ Some mods build a whole menu with `new Sprite()` and `graphics.drawRoundRect`, s
 - **A sprite's own drawing lies under all its children.** Art added as a child covers lines and marks that the script draws in the same sprite. Give the script a `Shape` above the art and let it draw there.
 - **Keep the mouse area.** The flat rectangle is also what catches the mouse. When it goes, draw it again with `beginFill(0, 0.001)`, and set `mouseEnabled` and `mouseChildren` of the art to false.
 - Reuse the piece of art by name (`getChildByName`) when a part is drawn again. Parts are redrawn on every hover.
+- Set the order of the pieces every time one is added, not by the order of the calls. Functions that a plugin gives a menu may arrive after the first drawing, so a part that depends on them is drawn later than its background, and lands behind it if both ask for the lowest place.
 - A framed picture for boxes of any size: nine shapes that show parts of the same bitmap, where the corners keep their size and the middle parts are scaled. Let them overlap by half a unit, or hairlines show.
 - Colours that a script keeps as whole numbers sit in the constant pool of the `DoABC` tag. Changing one there changes every place that uses it, so first check that none of them is a mask such as `& 0xFFFFFF`.
 - Skill badges: `skillpatches.swf` holds `PatchClip`, and each menu has the script class for it. `SkillHighlight_mc` is the outline under the pointer, `Highlight_mc` (labels `Start` and `Stop`) the glow of a skill that can be ranked up, both blue, and `SkillNameplate_mc` the grey plate with the name. A `ColorTransform` set in the class's constructor recolours them without touching the library.
@@ -176,6 +177,7 @@ Whole menus run in the Ruffle player with their own scripts, which shows layout,
 - A .gfx file has no FileAttributes tag. Without one the player takes the movie for ActionScript 2, so add it with the ActionScript 3 flag.
 - The game accepts classes defined before their base class, the same class in several movies, listeners that take fewer arguments than they get, and new properties on sealed classes. Ruffle needs classes in order, one definition of each, the "needs arguments" flag on methods, and dynamic classes.
 - The game finds frame labels regardless of case: `TabTextButton` asks for `Selected`, the frame is called `selected`. Ruffle doesn't, so rename such labels in the copy you test.
+- Functions that an SFSE plugin puts on a menu (Fields of Expertise gives the skill menu `SkillsCatGetPoints`) can be stood in for by a static method of a class added to the test copy: one line at the start of a method that runs early sets the property to it.
 - Imported clips (`ImportAssets2`) are best merged into one movie, and the text keys (`$...`) replaced from `translate_en.txt`.
 
 ## Mod installers (FOMOD) for interface files
