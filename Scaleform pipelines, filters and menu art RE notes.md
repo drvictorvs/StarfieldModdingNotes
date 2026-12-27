@@ -185,3 +185,21 @@ Whole menus run in the Ruffle player with their own scripts, which shows layout,
 - Starfield has loose menus, not plugins, so an installer can only recognise another mod by a file such as `SFSE\Plugins\Name.dll`. In Mod Organizer 2 a `fileDependency` on anything but a plugin counts as missing unless the FOMOD installer's `use_any_file` setting is on. Vortex checks any file. Use "Optional" as the default type and "Recommended" when the file is found, and say in the text which mod is needed.
 - Mod Organizer 2 shows `fomod/screenshot.png` as the installer's picture.
 - `pyfomod` contains the format's schema (`fomod.xsd`), good for checking `ModuleConfig.xml` before a release.
+
+## The markers of the watch's compass (`PlayerHudComponents`, 2026-12-27)
+
+Read in the game's files and scripts, tried in Ruffle. Not yet confirmed in game.
+
+| Shapes | What | Clip |
+|---|---|---|
+| 1 to 12, 14 to 21 | Quest target and quest door: ground, resting state, pulse and flash (44 frames) | `FloatingTarget`, frames `Quest`, `Recon`, `QuestDoor` |
+| 23 and 24, 28 to 38, 41 | Location and companion, quest on another planet, quest not followed | `FloatingTarget`, frames `Location`, `offPlanet`, `inactiveQuest` |
+| 45, 48 | Player's marker, enemy | `PlayerSetMarker`, `EnemyCompassIcon` |
+| 50, 55, 57, 61 | Door, above or below, over the horizon, player's marker on the compass | `CompassMarkerWidget` |
+| 128 | Suit protection recovering | `envAlertIcon_103`, frame `HazardEffect_RestoreSoak` |
+| 1376 to 1382 | Mine and grenade beside the ammunition, one lower in the large text file | `MineIcon_29`, `GrenadeIcon_30` |
+
+- `BottomRightGroup` only chooses between grenade and mine. No script in this movie goes to the red `Near` states. Those show from `ExplosiveIndicator`, which has its own copies.
+- `HUDMenu`, `Markers`, `ShipReticle`, `DataMenu` and `InventoryMenu` hold more copies of some of these shapes. The quest marker with a height arrow is `MissionMarker` from `Markers.swf`.
+- Mission and enemy markers turn with their direction (`rotation`), so strong light from one side turns too.
+- The flash of the `offPlanet` marker paints its clips in one colour (0 x + colour). Shaded art needs a multiplying tint there.
