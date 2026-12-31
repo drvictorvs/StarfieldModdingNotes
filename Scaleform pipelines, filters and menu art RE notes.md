@@ -43,6 +43,16 @@ In game: the nine-slice, filter and settings menu cases each crashed at this add
 - **Text fields** use another path (`+32D0E50`): the first shadow or glow with a colour is used, the rest of the list and the inner flag are ignored. Nothing crashes, but only one shadow shows.
 - Ruffle and Flash draw all of them, so a good preview outside the game proves nothing.
 
+#### Copying another clip's look from native code
+
+Read in the executable: `DisplayObject.filters` can be read as well as set (it returns copies of the filters, with their real classes), `Transform.concatenatedColorTransform` works (it multiplies everything from the clip up to the stage, offsets in 0 to 255), and `contains` counts the clip itself. So a plugin can give a clip of its own the look of a text field in any theme:
+
+- Colour: the letters' colour (`getTextFormat(0, 1).color`) through the field's concatenated colour transform, divided by that of the clip's parent, set as a multiplying tint on a white shape.
+- Shadow: the first `filters` that isn't empty from the field upwards, stopping at the first parent that contains the new clip too. Copy it only if every filter has `inner` and `knockout` and both are false (and `hideObject` is), which leaves the plain shadows and glows the game can draw.
+- Put the tint on a child and the filter on its parent, so the tint doesn't colour the shadow.
+
+StarUI HUD has its shadow on the whole tag label, not on the text field, and none on the loot list's title. (Not yet tried in the game.)
+
 ## Colours
 
 - Many menus colour a clip with "0 x + colour". That paints everything in it flat: shaded art, key caps and also the text's shadow, which then looks like a second copy of the letters. Turn it into a multiplying tint to keep the shading.
@@ -158,7 +168,7 @@ Some mods build a whole menu with `new Sprite()` and `graphics.drawRoundRect`, s
 - StarUI HUD keeps its rows on the first frame and colours them by script, so art per rarity needs a clip of its own that the script switches.
 - StarUI HUD's list has no fixed height. `LootList.updateDimensionAndMode` sets it to the number of items x 36.5 units, at least 1 and at most `iHeight` (390), and `setDimension` draws the plain box from 14 units above the list to 5 below it, under a 30 unit name bar. **An empty container gives a height of 1**, so art scaled to the list is pressed flat there, name bar included. Cut the art to length and never scale it: one clip with a frame for every 2 units of height works, and raising the minimum to 14 leaves an empty container a shallow tray. (The squashed box was seen in game; the cure was only tried outside it.)
 - The container's name is `title_tf` in StarUI's header clip, 18 units from the box's left edge. StarUI Injector SF puts its icon to the left of the first letter, about 22 units, so with a drawn rim the name has to start at 34 or so.
-- StarUI Injector SF adds its icon to the rollover widget itself, as a loader named `SUII_<icon>`: a white shape in a 64 unit box, scaled to the height of the line. Its middle is the middle of the line of text, about 1.5 units above the middle of the capitals. It is only placed again when the name's box changes, and its colour is never set, so a script in the widget can recolour it and move it once a frame. In StarUI's movie `CList.eventDisableInput` is an empty method with one argument, which can serve as the `enterFrame` handler. (Tried outside the game.)
+- StarUI Injector SF adds its icon to the rollover widget itself, as a loader named `SUII_<icon>`: a white shape in a 64 unit box, scaled to the height of the line. Its middle is the middle of the line of text, about 1.5 units above the middle of the capitals. It is only placed again when the name's box changes. Since 0.24.1 it takes the look of the name beside it (up to 0.24.0 it stayed white): the colour and opacity go on the picture inside the loader, the shadow on the loader. Over the loot list's title the colour goes on the loader itself. Each is only written when the name's changes, so a script in the widget can still recolour and move the loader once a frame. In StarUI's movie `CList.eventDisableInput` is an empty method with one argument, which can serve as the `enterFrame` handler. (Tried outside the game.)
 - In game the capitals of that name (size 17, field at -40) have their middle 15.5 units below the top of the name bar. Ruffle draws them about 1.7 units higher, so take heights of text from a screenshot of the game.
 - StarUI places the button hints from the box's bounds (right end - 5, bottom + 25), so they follow if `setDimension` draws a taller box.
 
