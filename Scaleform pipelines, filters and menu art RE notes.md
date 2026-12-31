@@ -167,9 +167,19 @@ Some mods write icons into names as characters of the private use area (IconSort
 - Any mod with its own `fonts_en` files that wins over the icon mod takes these characters away. The font file has no fallback: whole files compete, not glyphs. The cure is in the winning file: add the characters to its DefineFont3 tags.
 - Adding glyphs to a DefineFont3: offsets, outlines, codes, advances, bounds all in the same order, and the codes ascending. Set the wide offsets flag (8), because the table passes 64 KB. The kerning table goes by code, so it stays. Outlines from a font with the same em (1024 x 20) copy byte for byte. The four fonts are `NB Architekt Light` (`$MAIN_Font`), `NB Architekt` (`$MAIN_Font_Bold`), `NB Grotesk R Semibold` and `NB Grotesk R Bold`. Update both the `.gfx` and the `.swf`.
 
+Icons of a font sit next to text by their advance, so uneven ones look crowded however much letter spacing follows them. What works: scale each to the height of a capital (13,640 of 20,480 units in the game's fonts) if it is larger, leave smaller ones, centre the ink on half that height and give all the same advance (16,400 with at most 14,600 of ink). A small arrow or plus that belongs to the icon before it stands close behind that icon. `letterSpacing` on the characters then adds equally to every gap.
+
 ### Affliction, treatment and hazard marks
 
 Each menu has its own copy: `BioCondition` and `envAlertIcon` (inventory, data menu, HUD), `PersonalEffect_*` (status page), `TreatmentIcon_NN` (item card `invitemcard`, `drugscraftingmenu`, `fanfaremenu`, `datacardicons`). Containers and trade take them from the item card, and so does StarUI Inventory's Treat column (`InvItemCard_fla.TreatmentIcon_27`, by class name, so the class has to keep that name). Every mark is one shape with the sign as a hole, so the shape can be swapped for a picture under the same id.
+
+### Signs of the item card
+`InvItemCard` and the menus with a card of their own (inventory, workbenches, data menu's status page, ship container) draw these as clips with one shape for each labelled frame:
+- legendary effects and mods: `Rare` (one star), `Epic` (two), `Legendary` (three), `Exotic` (four), `Normal` (the dot of an ordinary mod), `Blank`
+- damage: `physical`, `energy`, `em`
+- resistances: `Thermal`, `Airborne`, `Corrosive`, `Radiation`; the HUD has the same four as `HazardEffect_*_Negative`
+
+The labels are the way to find them in any version of a menu, StarUI's included. The rows below a legendary effect follow from the height of its clip: a picture that reaches higher than the shape it replaces moves every later row down, one that keeps its top and bottom doesn't. The damage clips in the lists (the ones with `kinetic` too) are never shown.
 
 ## Open container panel on the HUD
 
