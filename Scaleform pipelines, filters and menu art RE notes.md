@@ -160,6 +160,17 @@ Some mods build a whole menu with `new Sprite()` and `graphics.drawRoundRect`, s
 
 (Read in the files and tried outside the game, not yet confirmed in game.)
 
+### Icons that are characters of the font
+
+Some mods write icons into names as characters of the private use area (IconSortingTags: 995 glyphs, `U+E0F0` to `U+F89C`, in each of the four `NB ...` fonts of `fonts_en.gfx` and `.swf`; StarUI Injector's name icons use 24 of them). The game shows a character the font lacks as a narrow bar in the text's color.
+
+- Any mod with its own `fonts_en` files that wins over the icon mod takes these characters away. The font file has no fallback: whole files compete, not glyphs. The cure is in the winning file: add the characters to its DefineFont3 tags.
+- Adding glyphs to a DefineFont3: offsets, outlines, codes, advances, bounds all in the same order, and the codes ascending. Set the wide offsets flag (8), because the table passes 64 KB. The kerning table goes by code, so it stays. Outlines from a font with the same em (1024 x 20) copy byte for byte. The four fonts are `NB Architekt Light` (`$MAIN_Font`), `NB Architekt` (`$MAIN_Font_Bold`), `NB Grotesk R Semibold` and `NB Grotesk R Bold`. Update both the `.gfx` and the `.swf`.
+
+### Affliction, treatment and hazard marks
+
+Each menu has its own copy: `BioCondition` and `envAlertIcon` (inventory, data menu, HUD), `PersonalEffect_*` (status page), `TreatmentIcon_NN` (item card `invitemcard`, `drugscraftingmenu`, `fanfaremenu`, `datacardicons`). Containers and trade take them from the item card, and so does StarUI Inventory's Treat column (`InvItemCard_fla.TreatmentIcon_27`, by class name, so the class has to keep that name). Every mark is one shape with the sign as a hole, so the shape can be swapped for a picture under the same id.
+
 ## Open container panel on the HUD
 
 - On foot it is in `HudRolloverActivationWidget.gfx`, in the ship in `ShipHudQuickContainer`. The line to the object is drawn by script in `HudRolloverWidget` and `HudMenu`.
