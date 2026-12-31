@@ -183,6 +183,15 @@ The labels are the way to find them in any version of a menu, StarUI's included.
 
 The panel under it, `Content_mc.BGMods_mc.Internal_mc`, is grown by script: `InvItemCard` sets its `height` to the text's height plus 75 or 85 (effects), or 29 units an entry plus 55 (mods). `invitemcard` (which inventory, containers and trade load) and `fanfaremenu` each have the clip and it has no class. A framed picture there is pressed or stretched, and a nine-slice grid over a picture crashes the game. Editing `InvItemCard` in `invitemcard.swf` isn't safe, because the menus that load it carry a class of the same name. What works in the test player: give the clip a class of its own by `SymbolClass`, with `override public function set height`, that goes to a frame cut for that height. (The game's own scripts override the built-in `enabled` the same way.) Not yet seen in the game.
 
+### Category signs of the inventory
+
+`InventoryMenu`, `ContainerMenu` and `BarterMenu` (and their large text files) each have one clip for all the categories (`Icon_Category_NN`, 80 x 80) with 13 frames: `New`, `Weapons`, `Spacesuits`, `Packs`, `Helmets`, `Apparel`, `Throwables`, `Aid`, `Notes`, `Resources`, `Misc`, `All`, `Ammo`. `New` is also "Buy back" in trade.
+
+- *Where it appears:* `TypeIcon_mc` and `DisabledTypeIcon_mc` in the rows `InvCategory`, `ContainerCategory` and `BarterCategory`; in StarUI Inventory also the narrow column (`InvCategoryIconOnly`) and item rows without an icon of their own.
+- *Who colours it:* the game tints the clip in the row's timeline, one frame for each rarity. StarUI Inventory sets `transform.colorTransform` on the whole row instead (`InventoryModsBase.onCatListSetEntryText`), and copies the highlight's colour to `TypeIcon_mc`.
+- *Pictures in full colour there:* taking the tints out of the timeline isn't enough with StarUI. Hearthlight links the clip to a small class that multiplies the colours of its four parents each frame and sets the inverse on itself (alpha stays as it is). Letters and row keep the rarity's colour.
+- Tested outside the game with `sorticons.py` of HearthlightSF.
+
 ## Open container panel on the HUD
 
 - On foot it is in `HudRolloverActivationWidget.gfx`, in the ship in `ShipHudQuickContainer`. The line to the object is drawn by script in `HudRolloverWidget` and `HudMenu`.
