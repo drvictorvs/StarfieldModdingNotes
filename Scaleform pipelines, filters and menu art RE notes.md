@@ -181,6 +181,8 @@ Each menu has its own copy: `BioCondition` and `envAlertIcon` (inventory, data m
 
 The labels are the way to find them in any version of a menu, StarUI's included. The rows below a legendary effect follow from the height of its clip: a picture that reaches higher than the shape it replaces moves every later row down, one that keeps its top and bottom doesn't. The damage clips in the lists (the ones with `kinetic` too) are never shown.
 
+The panel under it, `Content_mc.BGMods_mc.Internal_mc`, is grown by script: `InvItemCard` sets its `height` to the text's height plus 75 or 85 (effects), or 29 units an entry plus 55 (mods). `invitemcard` (which inventory, containers and trade load) and `fanfaremenu` each have the clip and it has no class. A framed picture there is pressed or stretched, and a nine-slice grid over a picture crashes the game. Editing `InvItemCard` in `invitemcard.swf` isn't safe, because the menus that load it carry a class of the same name. What works in the test player: give the clip a class of its own by `SymbolClass`, with `override public function set height`, that goes to a frame cut for that height. (The game's own scripts override the built-in `enabled` the same way.) Not yet seen in the game.
+
 ## Open container panel on the HUD
 
 - On foot it is in `HudRolloverActivationWidget.gfx`, in the ship in `ShipHudQuickContainer`. The line to the object is drawn by script in `HudRolloverWidget` and `HudMenu`.
