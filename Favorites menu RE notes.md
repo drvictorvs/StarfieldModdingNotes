@@ -18,3 +18,14 @@ Read in the scripts of `favoritesmenu.swf` (the game's, and Faster Favorites Men
 - `Icon_mc` has a colour transform with multiplier 0 on the timeline, so every icon is one flat colour (the game: `B7B7B7`, selected `363636`), whatever its own colours are.
 - `BoundClip_mc` grows over the first three frames of the icon clip (scale 1.2, 1.6, 2.0). An icon fitted before that comes out small.
 - The menu sets all twelve icons again on every update of `FavoritesData`. A function given to `BSUIDataManager.Subscribe` after the menu's own runs right after it, in the same dispatch.
+
+## Icons in their own colours, without touching the menu's script
+
+Built in Hearthlight 2.15.0 and tried in Ruffle; **not yet in game.**
+
+- The icon clip is a symbol with a class of its own, `ItemIcon` (sprite 41, extends `ImageFixture`). Give that symbol another class that extends `ItemIcon` (in `SymbolClass`, with a second `DoABC` after the menu's), and it can override `LoadSymbol(name, directory)`: the menu's code and a plugin's `LoadIcon` call both end there. So nothing in `FavoritesEntry` or `FavoritesMenu` changes, and the same class works on the game's file and on Faster Favorites Menu's.
+- Set the timeline's colour transforms of `Icon_mc` (twelve slots and `AssignedItemIcon_mc`) to 1 x, and let the class paint `symbolInstance` or `imageInstance` for the icons that should stay flat. The slot's state is `parent.currentLabel` (`Selected`, `Unselected`).
+- `onLoadAttemptComplete` is a setter only, and is called on success and on failure. After a failure `symbolInstance` is null. Load a replacement in the next frame, not from the callback: the loader is still inside its own failure handler.
+- Name the class in each picture's file differently from the class it stands for. `SymbolLoaderClip` first asks the domain for the name, so two files with the same class name would give whichever came first.
+- The fit to `BoundClip_mc` uses the clip's bounds. Transparent margin inside the picture is the way to keep an icon off the slot's edge.
+- `ResearchIcons.swf` is shared by the research laboratory, the crafting menus, the workshop and the almanac, most of which paint its icons in one colour. For shaded icons in one menu, give that menu a renamed copy and change the URL in its `ImportAssets2`.

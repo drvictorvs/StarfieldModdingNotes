@@ -183,6 +183,7 @@ Whole menus run in the Ruffle player with their own scripts, which shows layout,
 ## Mod installers (FOMOD) for interface files
 
 - Starfield has loose menus, not plugins, so an installer can only recognise another mod by a file such as `SFSE\Plugins\Name.dll`. In Mod Organizer 2 a `fileDependency` on anything but a plugin counts as missing unless the FOMOD installer's `use_any_file` setting is on. Vortex checks any file. Use "Optional" as the default type and "Recommended" when the file is found, and say in the text which mod is needed.
+- An installer can find out whether it can see files at all: `Starfield - Interface.ba2` is in every player's `Data` folder, so a `fileDependency` on it with `state="Missing"` is true only when `use_any_file` is off (Settings > Plugins > Fomod Installer, off by default). Put it in the `<visible>` of an install step to show a page that explains the setting, or in a pattern after the one for the mod's own file, to tell "this mod isn't there" from "can't tell". `InstallerFomod::fileState` has the check: plugins go to the plugin list, everything else returns `STATE_MISSING` when the setting is off. The installer keeps no record of earlier choices, so what isn't recognised has to be ticked again on every update.
 - Mod Organizer 2 shows `fomod/screenshot.png` as the installer's picture.
 - `pyfomod` contains the format's schema (`fomod.xsd`), good for checking `ModuleConfig.xml` before a release.
 
