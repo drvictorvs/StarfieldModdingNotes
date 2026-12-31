@@ -8,6 +8,7 @@ Reverse-engineering notes for Starfield 1.16.244.0, written while making SFSE pl
 - [Menus: per-frame call and Scaleform threads](Menu%20per-frame%20call%20and%20Scaleform%20threads%20RE%20notes.md): where it's safe to touch a menu's movie
 - [Scaleform pipelines, filters and menu art](Scaleform%20pipelines%2C%20filters%20and%20menu%20art%20RE%20notes.md): which pictures and filters crash the game, how menus colour and resize their clips, art for one state without losing the child, the height of list rows, menus drawn by script, mod files made from an older game version, room around texts, container panel, loading and title screen, running menus outside the game
 - [Menus on ultrawide screens](Menus%20on%20ultrawide%20screens%20RE%20notes.md): the flag that puts a menu between black bars, what a movie sees on a wide screen, the item preview
+- [Favorites menu](Favorites%20menu%20RE%20notes.md): its data, which item a slot holds, how to show another icon
 - [Main menu video (Bink)](Main%20menu%20video%20%28Bink%29%20RE%20notes.md): how the game plays it, sound track, colours, writing the file
 - [Official plugins and DLC ownership](Plugin%20loading%20and%20DLC%20ownership%20RE%20notes.md): how the game decides which official plugins load
 - [Ship builder and workshop](Ship%20builder%20and%20workshop%20RE%20notes.md): workshop engine, scanner lookup, creating references
