@@ -1,6 +1,6 @@
-# Menus on ultrawide screens (Starfield 1.16.244, 2026-12-26)
+# Menus on ultrawide screens (Starfield 1.16.244, 2026-12-31)
 
-How the game puts menus between black bars on screens wider than 16:9, and what a menu needs to use the whole width. Found for the ultrawide inventory of [Hearthlight](https://github.com/drvictorvs/HearthlightSF): `plugin/wide/` there takes the bars away, `menus/wide/` lays the menus out. Read in `Starfield.exe`; the layout was tried in Ruffle with sample data. **Not yet confirmed in game.**
+How the game puts menus between black bars on screens wider than 16:9, and what a menu needs to use the whole width. Found for the ultrawide menus of [Hearthlight](https://github.com/drvictorvs/HearthlightSF): `plugin/wide/` there takes the bars away, `menus/wide/` lays the menus out. Read in `Starfield.exe`; the layout was tried in Ruffle with sample data. **Not yet confirmed in game.**
 
 Addresses are offsets into `Starfield.exe`. Numbers in brackets are Address Library IDs, where they are known.
 
@@ -21,7 +21,7 @@ Menu flags are the `u32` at `IMenu+0xC0`. **Bit 27, `0x08000000`, means "show me
 
 - HUDMenu, MonocleMenu, DialogueMenu, FavoritesMenu, PowersMenu, WorkshopMenu, BookMenu, LoadingMenu, MessageBoxMenu, ShipCrewAssignMenu and ShipRefuelMenu don't have it.
 - Four menus take it from a setting: SpaceshipEditorMenu (`bShipBuilderShowLetterBoxed:Spaceship`), StarMapMenu (`bShowStarMapLetterBoxed:StarMap`), PhotoModeMenu and PhotoGalleryMenu (both `bPhotoModeLetterBoxed:Interface`). Which setting goes with which menu is taken from the names.
-- The first three numbers in the table occur exactly once in `.text`, so `81 88..8F C0 00 00 00` plus the number finds the instruction without an address. Changing the last byte from `28` to `20` takes the bit out for every menu of that kind made afterwards.
+- Each number in the table occurs exactly once in `.text`, except `0x28000201`, which the five workbenches and ResearchMenu share (six places). Look for the exact number: without bit 27, MissionBoardMenu's `0x00000213` stands in two other constructors as well. So so `81 88..8F C0 00 00 00` plus the number finds the instruction without an address. Changing the last byte from `28` to `20` (`29` to `21`, `08` to `00`) takes the bit out for every menu of that kind made afterwards.
 
 ## Who reads it
 
@@ -38,6 +38,7 @@ Only the area changes. With the bars gone the game's picture and the item or cha
 
 - **The preview of items and of the character is already right without bars.** `+15CB6E0` asks the top menu's bit 27: with it, the camera gets a fixed field of view and 16:9; without it, both are worked out from the real width and height. So models aren't stretched.
 - `BSAnimating3DSceneRect` sends its corners in stage units, and `IMenu` slot 24 (`+2552090`) divides them by the movie's 1920 x 1080. **0 to 1920 always means the whole width**, whatever the screen. A menu that moves itself has to keep the preview rectangle at 0..1920.
+- **A smaller rectangle has to be told in that measure too**: the planet, ship and weapon of the data menu, the item on the workbenches. With `edge` units visible beyond the stage on each side, a place `x` on the stage becomes `(x + edge) * 1920 / (1920 + 2 * edge)`, and widths shrink by the same factor. The clips are `ModelPreview_mc.ModelBounds_mc`, `PlanetPreview_mc.PlanetTextureHolder_mc`, `InventoryWeaponPreview_mc.InventoryTextureHolder_mc` and `InventoryPreviewClipMask_mc`. This follows from the code and hasn't been seen in game.
 
 ## What the movie sees
 
@@ -47,6 +48,16 @@ Only the area changes. With the bars gone the game's picture and the item or cha
 - **Don't move clips that the timeline fades.** Once a script sets a clip's position, the timeline no longer controls that clip, and it stays at the opacity it had. In the inventory these are the category list, its header, the footer and the title. Move the whole menu to the left edge instead, and put back what belongs to the middle or the right: item cards, button bar, player status, quantity pop-up, preview rectangle. For the trader's credits, which fade too, move the parts inside.
 - A clip can also be given a class just by an entry in the `SymbolClass` tag. That needs no change in the menu's own script: the class of the background clip can do the layout.
 - StarUI Inventory sets the item cards' position itself if `iItemCardScale` isn't 100 (to 1910 minus their width). So compare a clip's position with the one you set last, and take a new one as its new home.
+
+## A menu that stays in the middle
+
+Most menus only need a wider page. `menus/widemenus.py` in Hearthlight puts a clip of its own around the page picture, with a class from a `SymbolClass` entry; names, order and scripts stay.
+
+- The page is loaded from a file of its own, in three pieces, only when more than the stage can be seen. On 16:9 nothing is loaded and the menu looks the same.
+- Flat colours with a window for the 3D scene (workbenches, outpost builder) and the data menu's curtain can simply go on beyond the stage, in the shape itself. One edge record can't be longer than 65535 twips, so split it.
+- `pausebackgroundassets.swf` is stretched by the pause menu's own script. Measure the clip with `localToGlobal` there.
+- DataSlateMenu is the only one of these menus with another scale mode, NoScale (vtable slot 5 returns 0).
+- Menus better left with their bars: MainMenu (16:9 video), and MarketplaceMenu, whose buttons end up in the wrong place without them, according to the page of Native Ultrawide Menus.
 
 ## Other mods
 
