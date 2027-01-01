@@ -141,6 +141,15 @@ Some mods build a whole menu with `new Sprite()` and `graphics.drawRoundRect`, s
 - Colours that a script keeps as whole numbers sit in the constant pool of the `DoABC` tag. Changing one there changes every place that uses it, so first check that none of them is a mask such as `& 0xFFFFFF`.
 - Skill badges: `skillpatches.swf` holds `PatchClip`, and each menu has the script class for it. `SkillHighlight_mc` is the outline under the pointer, `Highlight_mc` (labels `Start` and `Stop`) the glow of a skill that can be ranked up, both blue, and `SkillNameplate_mc` the grey plate with the name. A `ColorTransform` set in the class's constructor recolours them without touching the library.
 
+Horizon UI (moragar) draws its HUD, its settings window and its ship builder this way, in hundreds of methods. One call after each part would have been too many edits:
+
+- **A pen in place of `graphics`.** In P-code, `getproperty graphics` becomes a call of a static function that returns an object with the same methods (`beginFill`, `drawRoundRect`, `lineTo`, `clear`). It passes lines and icons on to a real `Graphics`, and where the script draws a card, a row or a button it lays a painted piece instead. The mod's own code stays as it is, so its settings keep working. It only works where the variable has no type or `*`: a local that is coerced to `Graphics` needs that `coerce` taken out.
+- The pen tells parts apart by what the script passes: fill colour, opacity and size. A card is a big box in the card colour, a bar is a pale see-through box followed by solid boxes of the same place and height. So the colours have to be known before the calls are changed.
+- The sprite gets two children at the bottom, one for pieces and one for the drawing. Code that counts children (`getChildAt(0)`, `numChildren` at the start of a list) has to be moved on by two.
+- A `flash.display.Shape` can't hold pieces. Changing the class name in the script's multinames from `Shape` to `Sprite` is enough, as long as nothing tests for the type.
+- Glass over a bar is a child above the drawing, so the liquid can stay a flat box whose width the script sets on every frame.
+- A mod that hides parts of the watch by their place among the children still does so with new art, if the art sits inside the same children.
+
 (Tried outside the game, except where it says so.)
 
 ## A mod's menu file and the game's current one
