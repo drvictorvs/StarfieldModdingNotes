@@ -1,4 +1,4 @@
-# Menus on ultrawide screens (Starfield 1.16.244, 2026-12-31)
+# Menus on ultrawide screens (Starfield 1.16.244, 2027-01-01)
 
 How the game puts menus between black bars on screens wider than 16:9, and what a menu needs to use the whole width. Found for the ultrawide menus of [Hearthlight](https://github.com/drvictorvs/HearthlightSF): `plugin/wide/` there takes the bars away, `menus/wide/` lays the menus out. Read in `Starfield.exe`; the layout was tried in Ruffle with sample data. **Not yet confirmed in game.**
 
@@ -17,11 +17,11 @@ Menu flags are the `u32` at `IMenu+0xC0`. **Bit 27, `0x08000000`, means "show me
 | MainMenu, DataMenu, StatusMenu | `0x28000583`, `0x29000713`, `0x28000393` | |
 | SkillsMenu, BSMissionMenu, ShipCrewMenu, PauseMenu | `0x0800058B`, `0x08000791`, `0x08000313`, `0x08000713` | |
 | MissionBoardMenu, GenesisTerminalMenu, ChargenMenu, DataSlateMenu | `0x08000213`, `0x08000203`, `0x09000383`, `0x08031323` | |
-| MarketplaceMenu, LoginDialog, DocAcceptMenu | bit 27 too | |
+| MarketplaceMenu, LoginDialog, DocAcceptMenu | `0x08003B5B`, `0x08004313`, `0x08000303` | |
 
 - HUDMenu, MonocleMenu, DialogueMenu, FavoritesMenu, PowersMenu, WorkshopMenu, BookMenu, LoadingMenu, MessageBoxMenu, ShipCrewAssignMenu and ShipRefuelMenu don't have it.
-- Four menus take it from a setting: SpaceshipEditorMenu (`bShipBuilderShowLetterBoxed:Spaceship`), StarMapMenu (`bShowStarMapLetterBoxed:StarMap`), PhotoModeMenu and PhotoGalleryMenu (both `bPhotoModeLetterBoxed:Interface`). Which setting goes with which menu is taken from the names.
-- Each number in the table occurs exactly once in `.text`, except `0x28000201`, which the five workbenches and ResearchMenu share (six places). Look for the exact number: without bit 27, MissionBoardMenu's `0x00000213` stands in two other constructors as well. So so `81 88..8F C0 00 00 00` plus the number finds the instruction without an address. Changing the last byte from `28` to `20` (`29` to `21`, `08` to `00`) takes the bit out for every menu of that kind made afterwards.
+- Four menus take it from a setting: SpaceshipEditorMenu (`bShipBuilderShowLetterBoxed:Spaceship`), StarMapMenu (`bShowStarMapLetterBoxed:StarMap`), PhotoModeMenu and PhotoGalleryMenu (both `bPhotoModeLetterBoxed:Interface`). Which setting goes with which menu is taken from the names. The defaults in the program are 0, 0 and 1: so the ship builder and the star map have no bars unless someone changes the setting, and photo mode has them.
+- Each number in the table occurs exactly once in `.text`, except `0x28000201`, which the five workbenches and ResearchMenu share (six places). Look for the exact number: without bit 27, MissionBoardMenu's `0x00000213` stands in two other constructors as well. So `81 88..8F C0 00 00 00` plus the number finds the instruction without an address. Changing the last byte from `28` to `20` (`29` to `21`, `08` to `00`) takes the bit out for every menu of that kind made afterwards.
 
 ## Who reads it
 
@@ -56,6 +56,8 @@ Most menus only need a wider page. `menus/widemenus.py` in Hearthlight puts a cl
 - The page is loaded from a file of its own, in three pieces, only when more than the stage can be seen. On 16:9 nothing is loaded and the menu looks the same.
 - Flat colours with a window for the 3D scene (workbenches, outpost builder) and the data menu's curtain can simply go on beyond the stage, in the shape itself. One edge record can't be longer than 65535 twips, so split it.
 - `pausebackgroundassets.swf` is stretched by the pause menu's own script. Measure the clip with `localToGlobal` there.
+- ChargenMenu is a sheet with a window for the character, and each of its 15 page parts is as wide as the stage. `menus/widecreator.py` puts each part in a clip with two mirrored copies of it, left and right, so leather, rails and lines go on without a seam and the window gets wider too. The character's place is the clip `ChargenPaperdollSceneRect_mc`. Like the other previews it has to be told in the measure above: at 3440x1440 `x` goes from 622.2 to 708.7 and the scale from 1 to 0.7442 (checked in Ruffle, not in game). CharGenMenu (Nexus 6850) keeps the names, so the same script does both.
+- The copies need a colour transform of their own, even one that changes nothing: the game has no pipeline for some untinted pictures.
 - DataSlateMenu is the only one of these menus with another scale mode, NoScale (vtable slot 5 returns 0).
 - Menus better left with their bars: MainMenu (16:9 video), and MarketplaceMenu, whose buttons end up in the wrong place without them, according to the page of Native Ultrawide Menus.
 
