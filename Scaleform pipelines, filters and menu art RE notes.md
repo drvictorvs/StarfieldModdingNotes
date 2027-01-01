@@ -94,6 +94,13 @@ What works: put the one child back in every frame, showing the lightest of the p
 
 Ruffle doesn't show the fault: it keeps the old child unless both characters are plain shapes, so the picture of the first state may stay on screen. For tests, rewrite each such placement as `RemoveObject2` plus a full `PlaceObject2` or `3` with the matrix, colour, ratio and name carried over. Then it behaves like the game, fault included.
 
+### The ship menu's power cells (`spaceshipinfomenu`, 2027-01-01)
+
+- `PowerDisplay` holds one meter per system and one for the reactor. The script only sends the cells and the meters to frames (normal, selected, added, removed), so a cell can become any picture without touching the script, as long as names, labels and frame counts stay.
+- The frames around the meters are also what the pointer hits. To remove them from view, place them with alpha 0 instead of deleting them.
+- Give the art of each state its own depth and remove the other one. In Ruffle, going back to an earlier frame otherwise kept the later picture at that depth. Not checked whether the game does the same.
+- Large text: the systems float in a corner without a background of their own.
+
 ### StarUI and colours
 
 StarUI multiplies parts of a menu by its configured colour divided by the colour it takes for the game's own. On painted art that changes the hue of wood and brass.
