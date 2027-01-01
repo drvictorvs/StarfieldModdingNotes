@@ -251,3 +251,18 @@ Read in the game's files and scripts, tried in Ruffle. Not yet confirmed in game
 - `HUDMenu`, `Markers`, `ShipReticle`, `DataMenu` and `InventoryMenu` hold more copies of some of these shapes. The quest marker with a height arrow is `MissionMarker` from `Markers.swf`.
 - Mission and enemy markers turn with their direction (`rotation`), so strong light from one side turns too.
 - The flash of the `offPlanet` marker paints its clips in one colour (0 x + colour). Shaded art needs a multiplying tint there.
+
+## A second look for the HUD without touching scripts (2027-01-01)
+
+Worked out on the files and a test bench, not yet confirmed in the game.
+
+- The HUD's art can be swapped by replacing only the leaf shapes, with the same id and box. The fades set alpha and matrix on every frame, so a change to a placement is overwritten; a change to the shape isn't.
+- Solid fills are in every pipeline list, so a look made of plain colours needs no check for masks, tints or 3D. A soft edge without a gradient or filter: about ten areas inside each other with low alpha each, cut so that none overlap.
+- `hudmenu` and `hudrolloverwidget` import `InvItemCard.swf`. The HUD's chain is `.gfx` and the inventory's `.swf`, so the game probably takes `invitemcard.gfx` for the HUD and `invitemcard.swf` for the inventory. That is an inference from the extensions.
+- `playerhudcomponents`: the oxygen and CO2 arcs, view cone, rim and glass of the watch are shapes of their own. The bars of health and boost pack share a 6x6 leaf that is scaled; the boost pack's mask uses the same clip, so give it a copy before making the bar thinner.
+- The word over the health bar is HTML text with `$health` in lower case. Colour alone doesn't hide it: take the key out and leave the field, because scripts use it.
+- The glass over the boost bar lies above the bars and below the word. A ground put in its place needs an opening where the bar is.
+- `HUDMessagesMenu` and the one in `commsrelaydevice` (ChronoMark MK II) have the same pieces, so one rule serves both.
+- Quest notices for a bench: `QuestUpdateData.QuestUpdatesA` with `uType` 3 for a new mission, `bShowObjectives` and `ObjectiveDataA[].strObjectiveText`.
+
+FOMOD: if a look and a mod's version both decide a file, let two flags pick one folder (`conditionalFileInstalls`) and leave the file out of the option's own folder. Then no file comes from two folders and no priority matters.
